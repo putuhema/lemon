@@ -1,11 +1,12 @@
 "use client";
 
 import Link from "next/link";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useLemon } from "@/lib/lemon";
 import { supabase, BUCKET } from "@/lib/supabase";
 import type { Book, Progress } from "@/lib/types";
+import { indexBy, indexReaderProgress } from "@/lib/collections";
 import { uploadBook, deleteBook, takeSharedFile, type UploadPreview } from "@/lib/upload";
 import { downloadedBookIds, ensureDownloaded, forgetBookFile } from "@/lib/bookCache";
 import { isOffline, useOffline } from "@/lib/offline";
@@ -32,23 +33,29 @@ export function BookShelf() {
   const fileInput = useRef<HTMLInputElement>(null);
 
   const load = useCallback(async () => {
-    const [b, p] = await Promise.all([
+    // Load books, progress, and local cache status in parallel
+    const [b, p, ids] = await Promise.all([
       supabase.from("books").select("*").order("created_at", { ascending: false }),
       supabase.from("progress").select("*"),
+      downloadedBookIds(),
     ]);
     const list = (b.data ?? []) as Book[];
     setBooks(list);
     setProgress((p.data ?? []) as Progress[]);
+    setDownloaded(ids);
     const paths = list.map((x) => x.cover_path).filter(Boolean) as string[];
-    // Offline the cover links can't be renewed, so reuse the last ones (the app keeps the images)
+    // Show cached cover URLs immediately while refreshing signed URLs in the background
     const saved: Record<string, string> = JSON.parse(localStorage.getItem("lemon-covers") ?? "{}");
+    setCovers(saved);
     if (paths.length && !isOffline()) {
       const { data } = await supabase.storage.from(BUCKET).createSignedUrls(paths, 60 * 60 * 24 * 7);
-      data?.forEach((d) => d.path && d.signedUrl && (saved[d.path] = d.signedUrl));
-      localStorage.setItem("lemon-covers", JSON.stringify(saved));
+      if (data?.length) {
+        const updated = { ...saved };
+        data.forEach((d) => d.path && d.signedUrl && (updated[d.path] = d.signedUrl));
+        localStorage.setItem("lemon-covers", JSON.stringify(updated));
+        setCovers(updated);
+      }
     }
-    setCovers(saved);
-    setDownloaded(await downloadedBookIds());
   }, []);
 
   useEffect(() => {
@@ -86,17 +93,29 @@ export function BookShelf() {
     return () => clearTimeout(t);
   }, [me]);
 
+  const { mine: myProgressMap, theirs: partnerProgressMap } = useMemo(
+    () => (me ? indexReaderProgress(progress, (p) => p.book_id, me.id, partner?.id) : { mine: new Map<string, Progress>(), theirs: new Map<string, Progress>() }),
+    [progress, me, partner?.id],
+  );
+  const bookMap = useMemo(() => (books ? indexBy(books, (b) => b.id) : null), [books]);
+
   // Keep the books you're reading saved on the phone, so they open without internet
   useEffect(() => {
     if (!me || !books || offline) return;
-    const reading = books.filter((b) => progress.some((p) => p.book_id === b.id && p.reader_id === me.id && !p.finished_at));
-    const missing = reading.filter((b) => !downloaded.has(b.id));
+    const missing = books.filter((b) => {
+      if (downloaded.has(b.id)) return false;
+      const p = myProgressMap.get(b.id);
+      return !!p && !p.finished_at;
+    });
     if (!missing.length) return;
     (async () => {
-      for (const b of missing) await ensureDownloaded(b.id, b.file_path).catch(() => {});
+      // Download in bounded parallel batches of 3 instead of strictly sequentially
+      for (let i = 0; i < missing.length; i += 3) {
+        await Promise.all(missing.slice(i, i + 3).map((b) => ensureDownloaded(b.id, b.file_path).catch(() => {})));
+      }
       setDownloaded(await downloadedBookIds());
     })();
-  }, [me, books, progress, downloaded, offline]);
+  }, [me, books, myProgressMap, downloaded, offline]);
 
   const addFile = useCallback(
     async (file: File) => {
@@ -135,12 +154,21 @@ export function BookShelf() {
   if (!me) return null;
 
   const prog = (bookId: string, readerId?: string) =>
-    progress.find((p) => p.book_id === bookId && p.reader_id === readerId);
-  const myLastBook = progress
-    .filter((p) => p.reader_id === me.id && !p.finished_at && books?.some((b) => b.id === p.book_id))
-    .sort((a, b) => b.updated_at.localeCompare(a.updated_at))[0]?.book_id;
-  const continueBook = books?.find((b) => b.id === myLastBook);
-  const continueProg = continueBook ? prog(continueBook.id, me.id) : undefined;
+    readerId === me.id ? myProgressMap.get(bookId) : readerId ? partnerProgressMap.get(bookId) : undefined;
+  let continueBook: Book | undefined;
+  let continueProg: Progress | undefined;
+  if (bookMap) {
+    for (let i = 0; i < progress.length; i++) {
+      const p = progress[i];
+      if (p.reader_id !== me.id || p.finished_at) continue;
+      const b = bookMap.get(p.book_id);
+      if (!b) continue;
+      if (!continueProg || p.updated_at > continueProg.updated_at) {
+        continueBook = b;
+        continueProg = p;
+      }
+    }
+  }
 
   return (
     <>

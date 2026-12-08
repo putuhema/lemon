@@ -1,6 +1,26 @@
-import { createClient } from "@supabase/supabase-js";
+import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import webpush from "web-push";
 import { NUDGES, type NudgeKind } from "@/lib/nudges";
+
+let adminClient: SupabaseClient | null = null;
+function getAdmin() {
+  return (adminClient ??= createClient(
+    process.env.NEXT_PUBLIC_SUPABASE_URL!,
+    process.env.SUPABASE_SECRET_KEY!,
+    { auth: { persistSession: false } },
+  ));
+}
+
+let vapidConfigured = false;
+function ensureVapid() {
+  if (vapidConfigured) return;
+  webpush.setVapidDetails(
+    process.env.VAPID_SUBJECT ?? "mailto:lemon@example.com",
+    process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY!,
+    process.env.VAPID_PRIVATE_KEY!,
+  );
+  vapidConfigured = true;
+}
 
 /** Sends a phone notification to the other reader ("Read with me?", etc). */
 export async function POST(req: Request) {
@@ -11,31 +31,27 @@ export async function POST(req: Request) {
   const nudge = kind ? NUDGES[kind] : undefined;
   if (!nudge) return Response.json({ error: "Unknown nudge" }, { status: 400 });
 
-  const admin = createClient(process.env.NEXT_PUBLIC_SUPABASE_URL!, process.env.SUPABASE_SECRET_KEY!, {
-    auth: { persistSession: false },
-  });
+  const admin = getAdmin();
   const { data: auth } = await admin.auth.getUser(token);
   if (!auth.user) return Response.json({ error: "Not signed in" }, { status: 401 });
 
-  const { data: readers } = await admin.from("readers").select("id,name");
+  // Fetch readers and optional book title in parallel
+  const [{ data: readers }, bookRes] = await Promise.all([
+    admin.from("readers").select("id,name"),
+    bookId
+      ? admin.from("books").select("title").eq("id", bookId).single()
+      : Promise.resolve({ data: null as { title?: string } | null }),
+  ]);
   const me = readers?.find((r) => r.id === auth.user!.id);
   const partner = readers?.find((r) => r.id !== auth.user!.id);
   if (!me || !partner) return Response.json({ error: "Not a reader" }, { status: 403 });
 
-  let title: string | undefined;
-  if (bookId) {
-    const { data: book } = await admin.from("books").select("title").eq("id", bookId).single();
-    title = book?.title;
-  }
+  const title = bookRes.data?.title;
 
   const { data: subs } = await admin.from("push_subscriptions").select("endpoint,subscription").eq("reader_id", partner.id);
   if (!subs?.length) return Response.json({ sent: 0, reason: "Partner hasn't turned on notifications" });
 
-  webpush.setVapidDetails(
-    process.env.VAPID_SUBJECT ?? "mailto:lemon@example.com",
-    process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY!,
-    process.env.VAPID_PRIVATE_KEY!,
-  );
+  ensureVapid();
   const payload = JSON.stringify({
     title: `${me.name} 🍋`,
     body: nudge.body(title),

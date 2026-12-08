@@ -43,14 +43,26 @@ type ProgressRow = {
 };
 type Outbox = { progress: Record<string, ProgressRow>; pages: Record<string, number> };
 
+let cachedOutbox: Outbox | null = null;
+
 function read(): Outbox {
+  if (cachedOutbox) return cachedOutbox;
   try {
-    return { progress: {}, pages: {}, ...JSON.parse(localStorage.getItem(KEY) ?? "{}") };
+    const raw = localStorage.getItem(KEY);
+    cachedOutbox = raw ? { progress: {}, pages: {}, ...JSON.parse(raw) } : { progress: {}, pages: {} };
   } catch {
-    return { progress: {}, pages: {} };
+    cachedOutbox = { progress: {}, pages: {} };
+  }
+  return cachedOutbox!;
+}
+function write(o: Outbox) {
+  cachedOutbox = o;
+  try {
+    localStorage.setItem(KEY, JSON.stringify(o));
+  } catch {
+    // storage full or disabled
   }
 }
-const write = (o: Outbox) => localStorage.setItem(KEY, JSON.stringify(o));
 
 /** Save your place, or keep it for later if there's no connection. */
 export async function saveProgress(row: ProgressRow) {
@@ -74,27 +86,44 @@ let flushing = false;
 /** Send everything that was saved while offline. */
 export async function flushOutbox() {
   if (flushing || isOffline()) return;
+  const o = read();
+  const progressEntries = Object.entries(o.progress);
+  const pageEntries = Object.entries(o.pages);
+  if (progressEntries.length === 0 && pageEntries.length === 0) return;
+
   flushing = true;
   try {
-    const o = read();
-    for (const [key, row] of Object.entries(o.progress)) {
-      const { error } = await supabase.from("progress").upsert(row);
-      if (error) break;
-      delete o.progress[key];
-      write(o);
-    }
-    for (const [day, pages] of Object.entries(o.pages)) {
-      const { error } = await supabase.rpc("log_reading", { p_day: day, p_pages: pages });
-      if (error) break;
-      delete o.pages[day];
-      write(o);
-    }
+    let dirty = false;
+    await Promise.all([
+      ...progressEntries.map(async ([key, row]) => {
+        const { error } = await supabase.from("progress").upsert(row);
+        if (!error) {
+          delete o.progress[key];
+          dirty = true;
+        }
+      }),
+      ...pageEntries.map(async ([day, pages]) => {
+        const { error } = await supabase.rpc("log_reading", { p_day: day, p_pages: pages });
+        if (!error) {
+          delete o.pages[day];
+          dirty = true;
+        }
+      }),
+    ]);
+    if (dirty) write(o);
   } finally {
     flushing = false;
   }
 }
 
+function hasKeys(obj: Record<string, unknown>): boolean {
+  for (const k in obj) {
+    if (Object.prototype.hasOwnProperty.call(obj, k)) return true;
+  }
+  return false;
+}
+
 export const hasPendingSaves = () => {
   const o = read();
-  return Object.keys(o.progress).length + Object.keys(o.pages).length > 0;
+  return hasKeys(o.progress) || hasKeys(o.pages);
 };

@@ -5,6 +5,7 @@ import { isIP } from "node:net";
 import { Readability } from "@mozilla/readability";
 import { parseHTML } from "linkedom";
 import sanitizeHtml from "sanitize-html";
+import { htmlToPlainText } from "./htmlText";
 
 /** Matches the file size limit on the "papers" bucket. */
 export const PDF_MAX_BYTES = 50 * 1024 * 1024;
@@ -119,8 +120,21 @@ async function fetchLimited(
       }
       chunks.push(value);
       if (options.peek && size >= 5) {
-        const head = chunks.length === 1 ? chunks[0] : new Uint8Array(chunks.flatMap((c) => [...c]));
-        if (String.fromCharCode(...head.subarray(0, 5)) === "%PDF-") {
+        const head = new Uint8Array(5);
+        let filled = 0;
+        for (let i = 0; i < chunks.length && filled < 5; i++) {
+          const c = chunks[i];
+          const take = Math.min(5 - filled, c.byteLength);
+          head.set(c.subarray(0, take), filled);
+          filled += take;
+        }
+        if (
+          head[0] === 0x25 && // %
+          head[1] === 0x50 && // P
+          head[2] === 0x44 && // D
+          head[3] === 0x46 && // F
+          head[4] === 0x2d // -
+        ) {
           await reader.cancel();
           break;
         }
@@ -158,6 +172,45 @@ function siteName(url: URL) {
 
 /* ---------- articles: main content, cleaned ---------- */
 
+const ALLOWED_TAGS = [
+  "p",
+  "h2",
+  "h3",
+  "h4",
+  "ul",
+  "ol",
+  "li",
+  "blockquote",
+  "em",
+  "strong",
+  "b",
+  "i",
+  "a",
+  "figure",
+  "figcaption",
+  "img",
+  "br",
+  "sup",
+  "sub",
+  "table",
+  "thead",
+  "tbody",
+  "tr",
+  "th",
+  "td",
+  "pre",
+  "code",
+  "hr",
+];
+const ALLOWED_ATTRIBUTES: sanitizeHtml.IOptions["allowedAttributes"] = {
+  a: ["href", "target", "rel"],
+  img: ["src", "alt", "loading"],
+};
+const ALLOWED_SCHEMES = ["http", "https"];
+const EXCLUSIVE_FILTER: sanitizeHtml.IOptions["exclusiveFilter"] = (frame) =>
+  (frame.tag === "img" && !frame.attribs.src) ||
+  (frame.tag === "p" && !frame.text.trim() && !frame.mediaChildren.length);
+
 function cleanArticleHtml(html: string, base: URL) {
   const absolute = (value: string | undefined) => {
     if (!value) return undefined;
@@ -169,41 +222,9 @@ function cleanArticleHtml(html: string, base: URL) {
     }
   };
   return sanitizeHtml(html, {
-    allowedTags: [
-      "p",
-      "h2",
-      "h3",
-      "h4",
-      "ul",
-      "ol",
-      "li",
-      "blockquote",
-      "em",
-      "strong",
-      "b",
-      "i",
-      "a",
-      "figure",
-      "figcaption",
-      "img",
-      "br",
-      "sup",
-      "sub",
-      "table",
-      "thead",
-      "tbody",
-      "tr",
-      "th",
-      "td",
-      "pre",
-      "code",
-      "hr",
-    ],
-    allowedAttributes: {
-      a: ["href", "target", "rel"],
-      img: ["src", "alt", "loading"],
-    },
-    allowedSchemes: ["http", "https"],
+    allowedTags: ALLOWED_TAGS,
+    allowedAttributes: ALLOWED_ATTRIBUTES,
+    allowedSchemes: ALLOWED_SCHEMES,
     transformTags: {
       h1: "h2",
       h5: "h4",
@@ -225,9 +246,7 @@ function cleanArticleHtml(html: string, base: URL) {
         },
       }),
     },
-    exclusiveFilter: (frame) =>
-      (frame.tag === "img" && !frame.attribs.src) ||
-      (frame.tag === "p" && !frame.text.trim() && !frame.mediaChildren.length),
+    exclusiveFilter: EXCLUSIVE_FILTER,
   } as sanitizeHtml.IOptions);
 }
 
@@ -258,8 +277,17 @@ export async function importUrl(raw: string): Promise<Imported> {
 
   const html = new TextDecoder().decode(first.bytes);
   const { document } = parseHTML(html);
-  const meta = (name: string) =>
-    document.querySelector(`meta[name="${name}"], meta[property="${name}"]`)?.getAttribute("content")?.trim() || null;
+  // Single pass over <meta> elements instead of repeated document.querySelector scans
+  const metaMap = new Map<string, string>();
+  const metaEls = document.querySelectorAll("meta[content]");
+  for (let i = 0; i < metaEls.length; i++) {
+    const el = metaEls[i];
+    const content = el.getAttribute("content")?.trim();
+    if (!content) continue;
+    const key = el.getAttribute("name") || el.getAttribute("property");
+    if (key && !metaMap.has(key)) metaMap.set(key, content);
+  }
+  const meta = (name: string) => metaMap.get(name) ?? null;
 
   // journal pages usually point at their PDF; prefer the real paper when it downloads
   const pdfLink = meta("citation_pdf_url");
@@ -286,7 +314,6 @@ export async function importUrl(raw: string): Promise<Imported> {
     throw new ImportError("Couldn’t find an article on that page. Try another link, or upload the PDF.");
   }
   const clean = cleanArticleHtml(article.content, first.url);
-  const { document: cleaned } = parseHTML(`<!doctype html><html><body>${clean}</body></html>`);
 
   return {
     kind: "article",
@@ -298,7 +325,7 @@ export async function importUrl(raw: string): Promise<Imported> {
     byline: article.byline?.trim() || null,
     site: meta("citation_journal_title") ?? article.siteName ?? meta("og:site_name") ?? siteName(first.url),
     html: clean,
-    text: cleaned.body.textContent?.replace(/\s+/g, " ").trim() ?? text,
+    text: htmlToPlainText(clean) || text,
     sourceUrl: first.url.toString(),
   };
 }

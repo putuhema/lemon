@@ -15,12 +15,18 @@ const FAMILIES: Record<Exclude<FontChoice, "book">, string> = {
   sans: `ui-sans-serif, -apple-system, system-ui, "Segoe UI", Roboto, sans-serif`,
 };
 
+let lastTheme: ThemeName | null = null;
+let lastSize = -1;
+let lastFont: FontChoice | null = null;
+let lastCss = "";
+
 /** CSS injected into the book pages. */
 export function bookCSS(p: Prefs) {
+  if (p.theme === lastTheme && p.size === lastSize && p.font === lastFont) return lastCss;
   const t = THEMES[p.theme];
   const night = p.theme === "night";
   const family = p.font === "book" ? null : FAMILIES[p.font];
-  return `
+  const css = `
 @namespace epub "http://www.idpf.org/2007/ops";
 html {
   color-scheme: light; /* keeps the page see-through so the app's theme color shows */
@@ -47,4 +53,9 @@ pre { white-space: pre-wrap !important; }
 aside[epub|type~="endnote"], aside[epub|type~="footnote"],
 aside[epub|type~="note"], aside[epub|type~="rearnote"] { display: none; }
 `;
+  lastTheme = p.theme;
+  lastSize = p.size;
+  lastFont = p.font;
+  lastCss = css;
+  return css;
 }

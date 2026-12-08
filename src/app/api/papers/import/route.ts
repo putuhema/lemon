@@ -1,8 +1,17 @@
 import { randomUUID } from "node:crypto";
-import { createClient } from "@supabase/supabase-js";
+import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { ImportError, importUrl } from "@/lib/importer";
 
 export const maxDuration = 60;
+
+let adminClient: SupabaseClient | null = null;
+function getAdmin() {
+  return (adminClient ??= createClient(
+    process.env.NEXT_PUBLIC_SUPABASE_URL!,
+    process.env.SUPABASE_SECRET_KEY!,
+    { auth: { persistSession: false } },
+  ));
+}
 
 /**
  * Adds a journal from a link: a PDF, a journal page (its PDF when it downloads),
@@ -18,9 +27,7 @@ export async function POST(req: Request) {
   const typedTitle = typeof body.title === "string" ? body.title.trim().slice(0, 160) : "";
   if (!url) return Response.json({ error: "Paste a link first" }, { status: 400 });
 
-  const admin = createClient(process.env.NEXT_PUBLIC_SUPABASE_URL!, process.env.SUPABASE_SECRET_KEY!, {
-    auth: { persistSession: false },
-  });
+  const admin = getAdmin();
   const { data: auth } = await admin.auth.getUser(token);
   if (!auth.user) return Response.json({ error: "Not signed in" }, { status: 401 });
   const { data: reader } = await admin.from("readers").select("id").eq("id", auth.user.id).maybeSingle();

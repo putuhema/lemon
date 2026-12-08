@@ -15,11 +15,11 @@ import { useSearchParams } from "next/navigation";
 import { useLemon } from "@/lib/lemon";
 import { supabase } from "@/lib/supabase";
 import { cachedBookFile, loadBookFile } from "@/lib/bookCache";
-import { computeStreak, logPages, PAGES_PER_DAY } from "@/lib/streak";
+import { addDays, computeStreak, localDay, logPages, PAGES_PER_DAY } from "@/lib/streak";
 import { saveProgress, isOffline, useOffline } from "@/lib/offline";
 import { haptic, sinceLastHaptic } from "@/lib/haptics";
 import { barColor, isDark } from "@/lib/theme";
-import { localDay } from "@/lib/streak";
+import { countBy, groupBy } from "@/lib/collections";
 import { PeekBot, type Peek } from "@/components/PeekBot";
 import { QuoteCard } from "@/components/QuoteCard";
 import { ConfirmButton } from "@/components/ConfirmButton";
@@ -241,7 +241,7 @@ function Reader() {
   const annTapAt = useRef(0);
   const byCfiRef = useRef(new Map<string, Annotation[]>());
   const visibleRef = useRef<Annotation[]>([]);
-  const drawnRef = useRef(new Set<string>());
+  const drawnRef = useRef(new Map<string, string>());
   const partnerHereRef = useRef(false);
   const prefsRef = useRef(prefs);
   const meRef = useRef(me);
@@ -296,9 +296,11 @@ function Reader() {
         partnerRef.current
       ) {
         haptic("success");
+        const since = addDays(localDay(), -400);
         const { data } = await supabase
           .from("reading_days")
-          .select("reader_id,day,pages");
+          .select("reader_id,day,pages")
+          .gte("day", since);
         const s = computeStreak(
           data ?? [],
           meRef.current.id,
@@ -376,6 +378,17 @@ function Reader() {
 
     (async () => {
       try {
+        // Start bookmarks in parallel (doesn't wait on book metadata)
+        supabase
+          .from("bookmarks")
+          .select("*")
+          .eq("book_id", id)
+          .eq("reader_id", me.id)
+          .order("fraction")
+          .then(
+            ({ data }) =>
+              !cancelled && setBookmarks((data ?? []) as Bookmark[]),
+          );
         const [b, progs, a] = await Promise.all([
           supabase.from("books").select("*").eq("id", id).single(),
           supabase.from("progress").select("*").eq("book_id", id),
@@ -400,16 +413,6 @@ function Reader() {
         setMaxFraction(maxRef.current);
         const annList = (a.data ?? []) as Annotation[];
         setAnns(annList);
-        supabase
-          .from("bookmarks")
-          .select("*")
-          .eq("book_id", id)
-          .eq("reader_id", me.id)
-          .order("fraction")
-          .then(
-            ({ data }) =>
-              !cancelled && setBookmarks((data ?? []) as Bookmark[]),
-          );
         // Replies are only needed once a note is opened, so the book doesn't wait for them
         if (annList.length) {
           supabase
@@ -596,7 +599,7 @@ function Reader() {
       cancelled = true;
       window.removeEventListener("keydown", onKey);
       if (saveTimer.current) saveNow();
-      drawnRef.current = new Set();
+      drawnRef.current = new Map();
       view?.close?.();
       view?.remove();
       if (viewRef.current === view) viewRef.current = null;
@@ -785,24 +788,34 @@ function Reader() {
     [visible],
   );
 
+  const byCfi = useMemo(() => groupBy(visible, (a) => a.cfi), [visible]);
+  const repliesByAnnId = useMemo(() => groupBy(replies, (r) => r.annotation_id), [replies]);
+  const replyCountByAnnId = useMemo(() => countBy(replies, (r) => r.annotation_id), [replies]);
+
   useEffect(() => {
-    const map = new Map<string, Annotation[]>();
-    for (const a of visible) map.set(a.cfi, [...(map.get(a.cfi) ?? []), a]);
-    byCfiRef.current = map;
+    byCfiRef.current = byCfi;
     visibleRef.current = visible;
-  }, [visible]);
+  }, [byCfi, visible]);
 
   useEffect(() => {
     const view = viewRef.current;
     if (status !== "ready" || !view) return;
-    const want = new Set(byCfiRef.current.keys());
-    for (const cfi of drawnRef.current)
-      if (!want.has(cfi))
+    const prev = drawnRef.current;
+    const next = new Map<string, string>();
+    for (const [cfi, list] of byCfiRef.current) {
+      // Signature tracks owner + count so we only redraw CFIs that actually changed
+      const sig = `${list[0].reader_id}:${list.length}`;
+      next.set(cfi, sig);
+      if (prev.get(cfi) !== sig) {
+        view.addAnnotation({ value: cfi }).catch?.(() => {});
+      }
+    }
+    for (const cfi of prev.keys()) {
+      if (!next.has(cfi)) {
         view.deleteAnnotation({ value: cfi }).catch?.(() => {});
-    // Redraw all, so colors stay right when two notes share a spot
-    for (const cfi of want)
-      view.addAnnotation({ value: cfi }).catch?.(() => {});
-    drawnRef.current = want;
+      }
+    }
+    drawnRef.current = next;
   }, [visibleKey, status]);
 
   // ---- Actions ---------------------------------------------------------------
@@ -953,7 +966,7 @@ function Reader() {
     setChrome(false);
   };
 
-  const openList = openCfi ? visible.filter((a) => a.cfi === openCfi) : [];
+  const openList = openCfi ? (byCfi.get(openCfi) ?? []) : [];
 
   if (!me || !partner) return <div className="fixed inset-0 bg-cream" />;
 
@@ -1352,7 +1365,7 @@ function Reader() {
         {openList.length > 0 && (
           <AnnotationThread
             list={openList}
-            replies={replies.filter((r) => r.annotation_id === openList[0].id)}
+            replies={repliesByAnnId.get(openList[0].id) ?? []}
             meId={me.id}
             colorOf={colorOf}
             nameOf={nameOf}
@@ -1414,9 +1427,9 @@ function Reader() {
                   “{a.quote}”
                 </p>
                 {a.note && <p className="mt-1.5 text-sm">{a.note}</p>}
-                {replies.some((r) => r.annotation_id === a.id) && (
+                {(replyCountByAnnId.get(a.id) ?? 0) > 0 && (
                   <p className="mt-1 text-xs opacity-60">
-                    💬 {replies.filter((r) => r.annotation_id === a.id).length}
+                    💬 {replyCountByAnnId.get(a.id)}
                   </p>
                 )}
               </button>

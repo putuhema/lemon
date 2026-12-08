@@ -1,8 +1,12 @@
 "use client";
 
+import { memo } from "react";
 import type { Reader } from "@/lib/types";
-import { addDays, type Streak } from "@/lib/streak";
+import type { Streak } from "@/lib/streak";
 import { LemonTree } from "./LemonTree";
+
+const PAD2 = Array.from({ length: 32 }, (_, i) => (i < 10 ? `0${i}` : `${i}`));
+const MONTH_FMT = new Intl.DateTimeFormat(undefined, { month: "long", year: "numeric" });
 
 /** Monday first, two letters each ("Mo", "Tu", …) in the phone's language. */
 const WEEKDAYS = Array.from({ length: 7 }, (_, i) =>
@@ -14,14 +18,15 @@ const WEEKDAYS = Array.from({ length: 7 }, (_, i) =>
  * This month's reading days: a lemon on days you both read, a dot in your color on days only
  * one of you did. The streak and its lemon tree sit on top.
  */
-export function MonthCalendar({ streak, me, partner }: { streak: Streak; me: Reader; partner: Reader }) {
+export const MonthCalendar = memo(function MonthCalendar({ streak, me, partner }: { streak: Streak; me: Reader; partner: Reader }) {
   const { current, best, meToday, partnerToday, today, on } = streak;
   const [y, m] = today.split("-").map(Number);
-  const first = `${y}-${String(m).padStart(2, "0")}-01`;
+  const ym = `${y}-${PAD2[m]}`;
   const daysInMonth = new Date(y, m, 0).getDate();
   // Blank cells before the 1st (Monday = 0)
-  const lead = (new Date(y, m - 1, 1).getDay() + 6) % 7;
-  const monthName = new Date(y, m - 1, 1).toLocaleDateString(undefined, { month: "long", year: "numeric" });
+  const firstDate = new Date(y, m - 1, 1);
+  const lead = (firstDate.getDay() + 6) % 7;
+  const monthName = MONTH_FMT.format(firstDate);
 
   const status =
     meToday && partnerToday
@@ -62,7 +67,7 @@ export function MonthCalendar({ streak, me, partner }: { streak: Streak; me: Rea
           <span key={`lead-${i}`} />
         ))}
         {Array.from({ length: daysInMonth }, (_, i) => {
-          const day = addDays(first, i);
+          const day = `${ym}-${PAD2[i + 1]}`;
           const who = on(day);
           const both = who.me && who.partner;
           const isToday = day === today;
@@ -107,4 +112,4 @@ export function MonthCalendar({ streak, me, partner }: { streak: Streak; me: Rea
       </div>
     </section>
   );
-}
+});

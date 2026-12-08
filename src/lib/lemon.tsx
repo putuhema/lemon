@@ -67,13 +67,28 @@ export function LemonProvider({ children }: { children: ReactNode }) {
 
   const userId = session?.user.id ?? null;
   const readers = loadedReaders && loadedReaders.userId === userId ? loadedReaders.list : null;
-  const me = readers?.find((r) => r.id === userId) ?? null;
-  const partner = readers?.find((r) => r.id !== userId) ?? null;
+  const readerMap = useMemo(() => {
+    const map = new Map<string, Reader>();
+    if (readers) {
+      for (let i = 0; i < readers.length; i++) map.set(readers[i].id, readers[i]);
+    }
+    return map;
+  }, [readers]);
+  const me = useMemo(() => (userId ? (readerMap.get(userId) ?? null) : null), [readerMap, userId]);
+  const partner = useMemo(
+    () => readers?.find((r) => r.id !== userId) ?? null,
+    [readers, userId],
+  );
   const notMember = !!session && readers !== null && !me;
+  const sessionRef = useRef<Session | null>(session);
   useEffect(() => {
+    sessionRef.current = session;
     partnerRef.current = partner;
     partnerOnlineRef.current = !!partnerActivity;
   });
+
+  const colorOf = useCallback((id: string) => readerMap.get(id)?.color ?? "#F2C230", [readerMap]);
+  const nameOf = useCallback((id: string) => readerMap.get(id)?.name ?? "Someone", [readerMap]);
 
   const toast = useCallback((text: string, action?: Toast["action"]) => {
     const id = Date.now() + Math.random();
@@ -197,27 +212,29 @@ export function LemonProvider({ children }: { children: ReactNode }) {
 
   const nudge = useCallback(
     async (bookId: string | null, kind: NudgeKind) => {
-      const { data } = await supabase.auth.getSession();
-      const token = data.session?.access_token;
+      const token =
+        sessionRef.current?.access_token ??
+        (await supabase.auth.getSession()).data.session?.access_token;
       if (!token) return "You’re signed out";
       if (!navigator.onLine) return "You’re offline";
-      let title: string | undefined;
-      if (bookId) {
-        const { data: b } = await supabase.from("books").select("title").eq("id", bookId).single();
-        title = b?.title;
-      }
+      // Fetch book title (for in-app broadcast) and send push notification in parallel
+      const [bookRes, res] = await Promise.all([
+        bookId
+          ? supabase.from("books").select("title").eq("id", bookId).single()
+          : Promise.resolve({ data: null as { title?: string } | null }),
+        fetch("/api/nudge", {
+          method: "POST",
+          headers: { "content-type": "application/json", authorization: `Bearer ${token}` },
+          body: JSON.stringify({ bookId, kind }),
+        }).catch(() => null),
+      ]);
+      const title = bookRes.data?.title;
       // In-app, if they have Lemon open
       channelRef.current?.send({
         type: "broadcast",
         event: "nudge",
         payload: { text: NUDGES[kind].body(title), bookId },
       });
-      // Phone notification
-      const res = await fetch("/api/nudge", {
-        method: "POST",
-        headers: { "content-type": "application/json", authorization: `Bearer ${token}` },
-        body: JSON.stringify({ bookId, kind }),
-      }).catch(() => null);
       const sent: number = res?.ok ? ((await res.json()).sent ?? 0) : 0;
       const name = partnerRef.current?.name ?? "They";
       if (sent > 0) return "Sent 💌";
@@ -242,10 +259,10 @@ export function LemonProvider({ children }: { children: ReactNode }) {
       sendPosition,
       nudge,
       toast,
-      colorOf: (id) => readers?.find((r) => r.id === id)?.color ?? "#F2C230",
-      nameOf: (id) => readers?.find((r) => r.id === id)?.name ?? "Someone",
+      colorOf,
+      nameOf,
     }),
-    [authChecked, session, readers, me, partner, notMember, partnerActivity, partnerLive, setActivity, sendPosition, nudge, toast],
+    [authChecked, session, readers, me, partner, notMember, partnerActivity, partnerLive, setActivity, sendPosition, nudge, toast, colorOf, nameOf],
   );
 
   return (
