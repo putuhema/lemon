@@ -6,6 +6,7 @@ const nextConfig: NextConfig = {
   poweredByHeader: false,
   experimental: {
     optimizePackageImports: ["lucide-react", "motion"],
+    agentUpgrade: "security",
   },
   // Journals moved into the Reading page
   async redirects() {
