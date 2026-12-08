@@ -1,27 +1,12 @@
 import { type HTMLAttributes, type ReactNode, useId } from 'react'
 import './phone.css'
 
-const IPHONE = { w: 402, h: 874, r: 64 }
-const CORNER = { a: 71, n: 2.31 }
-const BAND = 3
-const GLASS = 10
-const EDGE = BAND + GLASS
-const BANDS: [number, string][] = [
-  [13, 'band'],
-  [10, 'var(--ss-phone-rim)'],
-  [9.25, 'var(--ss-phone-glass)'],
-]
+const IPHONE = { w: 402, h: 874, r: 64 }, CORNER = { a: 71, n: 2.31 }, BAND = 3, GLASS = 10, EDGE = BAND + GLASS
+const BANDS: [number, string][] = [[13, 'band'], [10, 'var(--ss-phone-rim)'], [9.25, 'var(--ss-phone-glass)']]
 
 function superellipsePath(w: number, h: number, a: number, n: number) {
-  const steps = 32
-  const e = 2 / n
-  const pts: string[] = []
-  const corners: [number, number, number, number][] = [
-    [w - a, a, 1, -1],
-    [w - a, h - a, 1, 1],
-    [a, h - a, -1, 1],
-    [a, a, -1, -1],
-  ]
+  const steps = 32, e = 2 / n, pts: string[] = []
+  const corners: [number, number, number, number][] = [[w - a, a, 1, -1], [w - a, h - a, 1, 1], [a, h - a, -1, 1], [a, a, -1, -1]]
   corners.forEach(([cx, cy, sx, sy], c) => {
     for (let i = 0; i <= steps; i++) {
       const t = (i / steps) * (Math.PI / 2)
@@ -33,11 +18,7 @@ function superellipsePath(w: number, h: number, a: number, n: number) {
   return `M${pts.join('L')}Z`
 }
 
-export interface PhoneProps extends HTMLAttributes<HTMLDivElement> {
-  width: number
-  time?: string
-  children?: ReactNode
-}
+export interface PhoneProps extends HTMLAttributes<HTMLDivElement> { width: number; time?: string; children?: ReactNode }
 
 export function Phone({ width, time = '9:41', className, style, children, ...rest }: PhoneProps) {
   const s = width / (IPHONE.w + EDGE * 2)

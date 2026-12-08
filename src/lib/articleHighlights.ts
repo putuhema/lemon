@@ -1,30 +1,16 @@
-/**
- * High-performance text-node indexing and range wrapping for ArticleViewer.
- * Replaces O(N * (T + N)) repeated DOM TreeWalker traversals with a single O(T) walk
- * plus O(log T) binary search per highlight range.
- */
-
 export type TextNodeLike<E = unknown, Self = unknown> = {
   length: number;
   data: string;
   splitText(offset: number): Self;
-  parentNode: {
-    insertBefore(newNode: E, refNode: Self | null): unknown;
-  } | null;
+  parentNode: { insertBefore(newNode: E, refNode: Self | null): unknown } | null;
 };
 
-export type WrapSpan = {
-  start: number;
-  end: number;
-  noteId: string;
-  color: string;
-  badge?: string;
-};
+export type WrapSpan = { start: number; end: number; noteId: string; color: string; badge?: string };
+export type Segment<N = TextNodeLike> = { node: N; start: number; end: number };
 
 /** Binary search: largest index i with starts[i] <= target (or 0 if target <= starts[0]). */
 export function findStartNodeIndex(starts: Int32Array, len: number, target: number): number {
-  let lo = 0;
-  let hi = len - 1;
+  let lo = 0, hi = len - 1;
   while (lo < hi) {
     const mid = (lo + hi + 1) >>> 1;
     if (starts[mid] <= target) lo = mid;
@@ -33,36 +19,18 @@ export function findStartNodeIndex(starts: Int32Array, len: number, target: numb
   return lo;
 }
 
-export type Segment<N = TextNodeLike> = {
-  node: N;
-  start: number;
-  end: number;
-};
-
-/**
- * Wrap multiple [start, end) ranges in a single DOM tree pass.
- *
- * Maintains a sorted list of text segments (initialised from one TreeWalker pass)
- * and uses binary search to locate the intersecting segments for each range in O(log T),
- * updating only the split segments in place instead of re-walking the entire DOM.
- */
-export function wrapRangesIndexed<
-  N extends TextNodeLike<E, N>,
-  E extends { appendChild(child: N): unknown },
->(
+/** Wrap multiple [start, end) ranges in a single DOM tree pass via O(log T) bucket index. */
+export function wrapRangesIndexed<N extends TextNodeLike<E, N>, E extends { appendChild(child: N): unknown }>(
   initialNodes: readonly N[],
   ranges: readonly { start: number; end: number; make: () => E; onWrapped?: (parts: E[]) => void }[],
 ): void {
   const n0 = initialNodes.length;
   if (n0 === 0 || ranges.length === 0) return;
 
-  // Immutable prefix-sum offset index over original text nodes:
-  // O(T) setup, O(log T) binary search per range, and O(1) per-bucket split tracking (zero O(T) array splicing!).
   const bucketStarts = new Int32Array(n0);
   const bucketEnds = new Int32Array(n0);
   const buckets: (N | Segment<N>[])[] = new Array(n0);
-  let count = 0;
-  let pos = 0;
+  let count = 0, pos = 0;
   for (let i = 0; i < n0; i++) {
     const node = initialNodes[i];
     const len = node.length;
@@ -70,18 +38,27 @@ export function wrapRangesIndexed<
     bucketStarts[count] = pos;
     pos += len;
     bucketEnds[count] = pos;
-    buckets[count] = node;
-    count++;
+    buckets[count++] = node;
   }
   if (count === 0) return;
+
+  const splitAndWrap = (node: N, a: number, b: number, make: () => E, wrapped: E[]): [N, N | null] => {
+    let target = node;
+    let tail: N | null = null;
+    if (b < target.length) tail = target.splitText(b) as N;
+    if (a > 0) target = target.splitText(a) as N;
+    const el = make();
+    target.parentNode?.insertBefore(el, target);
+    el.appendChild(target);
+    wrapped.push(el);
+    return [target, tail];
+  };
 
   for (let r = 0; r < ranges.length; r++) {
     const { start, end, make, onWrapped } = ranges[r];
     if (start >= end || end <= 0 || start >= pos) continue;
 
-    // Binary search for first bucket with bucketEnds[idx] > start
-    let lo = 0;
-    let hi = count - 1;
+    let lo = 0, hi = count - 1;
     while (lo < hi) {
       const mid = (lo + hi) >>> 1;
       if (bucketEnds[mid] <= start) lo = mid + 1;
@@ -96,19 +73,9 @@ export function wrapRangesIndexed<
       const entry = buckets[bi];
 
       if (!Array.isArray(entry)) {
-        // Common fast path: this original text node has not been split yet
         const a = start > bStart ? start - bStart : 0;
         const b = end < bEnd ? end - bStart : bEnd - bStart;
-        let target = entry;
-        let tail: N | null = null;
-        if (b < target.length) tail = target.splitText(b) as N;
-        if (a > 0) target = target.splitText(a) as N;
-
-        const el = make();
-        target.parentNode?.insertBefore(el, target);
-        el.appendChild(target);
-        wrapped.push(el);
-
+        const [target, tail] = splitAndWrap(entry, a, b, make, wrapped);
         if (a > 0 || tail) {
           const segs: Segment<N>[] = [];
           if (a > 0) segs.push({ node: entry, start: bStart, end: bStart + a });
@@ -117,33 +84,17 @@ export function wrapRangesIndexed<
           buckets[bi] = segs;
         }
       } else {
-        // Already split by an earlier overlapping highlight: tiny local segment list (typically 2-4 entries)
         for (let si = 0; si < entry.length; si++) {
           const seg = entry[si];
           if (seg.start >= end) break;
           if (seg.end <= start) continue;
-          const from = seg.start;
-          const to = seg.end;
+          const from = seg.start, to = seg.end;
           const a = start > from ? start - from : 0;
           const b = end < to ? end - from : to - from;
-          let target = seg.node;
-          let tail: N | null = null;
-          if (b < target.length) tail = target.splitText(b) as N;
-          if (a > 0) target = target.splitText(a) as N;
-
-          const el = make();
-          target.parentNode?.insertBefore(el, target);
-          el.appendChild(target);
-          wrapped.push(el);
-
+          const [target, tail] = splitAndWrap(seg.node, a, b, make, wrapped);
           if (a > 0 && tail) {
             seg.end = from + a;
-            entry.splice(
-              si + 1,
-              0,
-              { node: target, start: from + a, end: from + b },
-              { node: tail, start: from + b, end: to },
-            );
+            entry.splice(si + 1, 0, { node: target, start: from + a, end: from + b }, { node: tail, start: from + b, end: to });
             si += 2;
           } else if (a > 0) {
             seg.end = from + a;
@@ -157,7 +108,6 @@ export function wrapRangesIndexed<
         }
       }
     }
-
     onWrapped?.(wrapped);
   }
 }

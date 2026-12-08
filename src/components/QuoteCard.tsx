@@ -249,9 +249,7 @@ export function QuoteCard({
         {url ? (
           <img src={url} alt="Quote card" className="size-full object-cover" />
         ) : (
-          <div className="size-full animate-pulse bg-ink/5" />
-        )}
-      </div>
+          <div className="size-full animate-pulse bg-ink/5" />)}</div>
       <div className="mt-4 grid grid-cols-2 gap-2">
         <button
           disabled={!file}

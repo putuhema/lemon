@@ -3,14 +3,7 @@
 /* eslint-disable @typescript-eslint/no-explicit-any -- foliate-js is untyped */
 
 import Link from "next/link";
-import {
-  Suspense,
-  useCallback,
-  useEffect,
-  useMemo,
-  useRef,
-  useState,
-} from "react";
+import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { useLemon } from "@/lib/lemon";
 import { supabase } from "@/lib/supabase";
@@ -114,11 +107,7 @@ function findStoryStart(toc: TocItem[], bookTitle = ""): string | undefined {
   const title = squash(bookTitle);
   return flat.find((it) => {
     const label = (it.label ?? "").trim();
-    return (
-      it.href &&
-      !FRONT_MATTER.test(label) &&
-      !(title && squash(label) === title)
-    );
+    return (it.href && !FRONT_MATTER.test(label) && !(title && squash(label) === title));
   })?.href;
 }
 
@@ -169,10 +158,7 @@ function rangeFraction(view: any, index: number, range: Range) {
   pre.setStart(doc.body, 0);
   pre.setEnd(range.startContainer, range.startOffset);
   const total = doc.body.textContent?.length || 1;
-  return Math.min(
-    1,
-    Math.max(0, start + (end - start) * (pre.toString().length / total)),
-  );
+  return Math.min(1, Math.max(0, start + (end - start) * (pre.toString().length / total)));
 }
 
 function Reader() {
@@ -198,9 +184,7 @@ function Reader() {
   const hostRef = useRef<HTMLDivElement>(null);
   const viewRef = useRef<any>(null);
   const [book, setBook] = useState<Book | null>(null);
-  const [status, setStatus] = useState<"loading" | "ready" | "error">(
-    "loading",
-  );
+  const [status, setStatus] = useState<"loading" | "ready" | "error">("loading");
   const [errorMsg, setErrorMsg] = useState("");
   const [loc, setLoc] = useState<Loc | null>(null);
   const [maxFraction, setMaxFraction] = useState(0);
@@ -212,9 +196,7 @@ function Reader() {
   const [selection, setSelection] = useState<Sel | null>(null);
   const [composer, setComposer] = useState(false);
   const [openCfi, setOpenCfi] = useState<string | null>(null);
-  const [panel, setPanel] = useState<null | "notes" | "type" | "toc" | "live">(
-    null,
-  );
+  const [panel, setPanel] = useState<null | "notes" | "type" | "toc" | "live">(null);
   const [following, setFollowing] = useState(false);
   const [toc, setToc] = useState<TocItem[]>([]);
   const [bookmarks, setBookmarks] = useState<Bookmark[]>([]);
@@ -273,17 +255,9 @@ function Reader() {
   // Where the partner is: live position if they're reading now, otherwise their last saved spot.
   const partnerPos: Loc | null =
     partnerLive?.bookId === id
-      ? {
-          cfi: partnerLive.cfi,
-          fraction: partnerLive.fraction,
-          chapter: partnerLive.chapter,
-        }
+      ? { cfi: partnerLive.cfi, fraction: partnerLive.fraction, chapter: partnerLive.chapter }
       : partnerProg?.cfi
-        ? {
-            cfi: partnerProg.cfi,
-            fraction: partnerProg.fraction,
-            chapter: partnerProg.chapter,
-          }
+        ? { cfi: partnerProg.cfi, fraction: partnerProg.fraction, chapter: partnerProg.chapter }
         : null;
   const partnerPosRef = useRef(partnerPos);
   useEffect(() => {
@@ -308,11 +282,7 @@ function Reader() {
           .from("reading_days")
           .select("reader_id,day,pages")
           .gte("day", since);
-        const s = computeStreak(
-          data ?? [],
-          meRef.current.id,
-          partnerRef.current.id,
-        );
+        const s = computeStreak(data ?? [], meRef.current.id, partnerRef.current.id);
         toastRef.current(
           s.partnerToday
             ? `The tree grew 🍋 Day ${s.current}`
@@ -338,8 +308,7 @@ function Reader() {
     }
     const turned = pagesRef.current;
     pagesRef.current = 0;
-    if (turned > 0)
-      logPages(turned).then((total) => onPagesLogged(total, turned));
+    if (turned > 0) logPages(turned).then((total) => onPagesLogged(total, turned));
     await saveProgress({
       reader_id: meNow.id,
       book_id: id,
@@ -425,10 +394,7 @@ function Reader() {
           supabase
             .from("replies")
             .select("*")
-            .in(
-              "annotation_id",
-              annList.map((x) => x.id),
-            )
+            .in("annotation_id", annList.map((x) => x.id))
             .order("created_at")
             .then(
               ({ data }) => !cancelled && setReplies((data ?? []) as Reply[]),
@@ -438,9 +404,7 @@ function Reader() {
         const file = await loadBookFile(id, b.data.file_path, cachedFile).catch(
           (e) => {
             throw isOffline()
-              ? new Error(
-                  "This book isn’t on your phone yet. Open it once with internet.",
-                )
+              ? new Error("This book isn’t on your phone yet. Open it once with internet.")
               : e;
           },
         );
@@ -476,8 +440,7 @@ function Reader() {
           // to your partner) don't, so you don't see their notes on pages you skipped.
           const last = lastFractionRef.current;
           // A forward page turn counts toward today's reading streak
-          if (last !== null && fraction > last && fraction - last < 0.02)
-            pagesRef.current++;
+          if (last !== null && fraction > last && fraction - last < 0.02) pagesRef.current++;
           if (
             last !== null &&
             fraction > maxRef.current &&
@@ -567,9 +530,7 @@ function Reader() {
         view.addEventListener("draw-annotation", (e: CustomEvent) => {
           const { draw, annotation } = e.detail;
           const owner = byCfiRef.current.get(annotation.value)?.[0];
-          draw(Overlayer.highlight, {
-            color: owner ? colorOfRef.current(owner.reader_id) : "#F5CB2E",
-          });
+          draw(Overlayer.highlight, { color: owner ? colorOfRef.current(owner.reader_id) : "#F5CB2E" });
         });
         view.addEventListener("show-annotation", (e: CustomEvent) => {
           annTapAt.current = Date.now();
@@ -623,14 +584,8 @@ function Reader() {
     if (status !== "ready" || !view) return;
     view.renderer.setStyles?.(bookCSS(prefs));
     const night = prefs.theme === "night";
-    view.style.setProperty(
-      "--overlayer-highlight-opacity",
-      night ? "0.32" : "0.42",
-    );
-    view.style.setProperty(
-      "--overlayer-highlight-blend-mode",
-      night ? "normal" : "multiply",
-    );
+    view.style.setProperty("--overlayer-highlight-opacity", night ? "0.32" : "0.42");
+    view.style.setProperty("--overlayer-highlight-blend-mode", night ? "normal" : "multiply");
     return applyReaderChromeBg(theme.bg);
   }, [prefs, status, theme.bg]);
 
@@ -693,12 +648,7 @@ function Reader() {
           ) {
             // On the page you're reading: their bot peeks in instead of a message
             markSeen([a.id]);
-            showPeek({
-              color: partner.color,
-              mood: a.note ? "love" : "happy",
-              side: "right",
-              label: partner.name,
-            });
+            showPeek({ color: partner.color, mood: a.note ? "love" : "happy", side: "right", label: partner.name });
             haptic("bump");
           } else if (
             a.reader_id === partner.id &&
@@ -754,8 +704,7 @@ function Reader() {
           filter: `book_id=eq.${id}`,
         },
         ({ new: p }) => {
-          if ((p as Progress)?.reader_id === partner.id)
-            setPartnerProg(p as Progress);
+          if ((p as Progress)?.reader_id === partner.id) setPartnerProg(p as Progress);
         },
       )
       .subscribe();
@@ -766,10 +715,7 @@ function Reader() {
 
   // Partner notes show up to whichever is further: what you've read, or the page you're on now.
   const seenUpTo = Math.max(maxFraction, loc?.fraction ?? 0);
-  const visible = useMemo(
-    () => visibleAnnotations(anns, me?.id, seenUpTo, SPOILER_SLACK),
-    [anns, seenUpTo, me?.id],
-  );
+  const visible = useMemo(() => visibleAnnotations(anns, me?.id, seenUpTo, SPOILER_SLACK), [anns, seenUpTo, me?.id]);
   const lockedCount = anns.length - visible.length;
   // `visible` is a new list on every page turn (your read-up-to mark moves),
   // so redraw highlights only when the notes in it actually change.
@@ -836,11 +782,7 @@ function Reader() {
       .select()
       .single();
     if (error)
-      return toast(
-        isOffline()
-          ? "You’re offline. Try again when connected."
-          : "Couldn’t save",
-      );
+      return toast(isOffline() ? "You’re offline. Try again when connected." : "Couldn’t save");
     setAnns((all) => [
       ...all.filter((x) => x.id !== data.id),
       data as Annotation,
@@ -958,34 +900,22 @@ function Reader() {
   if (!me || !partner) return <div className="fixed inset-0 bg-cream" />;
 
   return (
-    <div
-      className="fixed inset-0 overflow-hidden"
-      style={{ background: theme.bg, color: theme.fg }}
-    >
+    <div className="fixed inset-0 overflow-hidden" style={{ background: theme.bg, color: theme.fg }}>
       {/* The book */}
       <div
         ref={hostRef}
         className="absolute inset-x-0"
         // Book pages are see-through and use a light color scheme; keep their frame on the same
         // scheme, or browsers paint a solid white backing behind them in dark mode.
-        style={{
-          top: "env(safe-area-inset-top)",
-          bottom: "env(safe-area-inset-bottom)",
-          colorScheme: "light",
-        }}
+        style={{ top: "env(safe-area-inset-top)", bottom: "env(safe-area-inset-bottom)", colorScheme: "light" }}
       />
 
       {status === "loading" && (
         // covers the book while it opens, so the first page doesn't show through
-        <div
-          className="absolute inset-0 z-10 grid place-items-center"
-          style={{ background: theme.bg }}
-        >
+        <div className="absolute inset-0 z-10 grid place-items-center" style={{ background: theme.bg }}>
           <div className="text-center">
             <LemonMark className="mx-auto size-16 animate-pulse" />
-            <p className="mt-3 text-sm" style={{ color: theme.muted }}>
-              Opening {book?.title ?? "your book"}…
-            </p>
+            <p className="mt-3 text-sm" style={{ color: theme.muted }}>Opening {book?.title ?? "your book"}…</p>
           </div>
         </div>
       )}
@@ -994,9 +924,7 @@ function Reader() {
           <div>
             <p className="text-3xl">🍋</p>
             <p className="mt-2 font-medium">{errorMsg}</p>
-            <Link href="/reading" className="mt-4 inline-block underline">
-              Back to the shelf
-            </Link>
+            <Link href="/reading" className="mt-4 inline-block underline">Back to the shelf</Link>
           </div>
         </div>
       )}
@@ -1005,28 +933,18 @@ function Reader() {
       {status === "ready" && !chrome && (
         <div
           className="pointer-events-none absolute inset-x-0 flex items-center justify-between gap-4 px-6 text-[11px]"
-          style={{
-            bottom: "env(safe-area-inset-bottom)",
-            height: 40,
-            color: theme.muted,
-          }}
+          style={{ bottom: "env(safe-area-inset-bottom)", height: 40, color: theme.muted }}
         >
           <span className="truncate">{loc?.chapter ?? ""}</span>
           <span className="flex shrink-0 items-center gap-2 tabular-nums">
             {partnerPos && (
               <span className="flex items-center gap-1">
-                <span
-                  className="inline-block size-2 rounded-full"
-                  style={{ background: partner.color }}
-                />
+                <span className="inline-block size-2 rounded-full" style={{ background: partner.color }} />
                 {pct(partnerPos.fraction)}
               </span>
             )}
             <span className="flex items-center gap-1">
-              <span
-                className="inline-block size-2 rounded-full"
-                style={{ background: me.color }}
-              />
+              <span className="inline-block size-2 rounded-full" style={{ background: me.color }} />
               {pct(loc?.fraction)}
             </span>
           </span>
@@ -1054,10 +972,7 @@ function Reader() {
           className={`absolute left-1/2 z-20 flex h-9 max-w-[calc(100vw-24px)] -translate-x-1/2 items-center gap-2 rounded-full pr-3.5 pl-1 text-xs font-medium transition-[translate,opacity] duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none ${g} ${
             chrome ? "pointer-events-none -translate-y-3 opacity-0" : ""
           }`}
-          style={{
-            top: "calc(env(safe-area-inset-top) + 10px)",
-            color: theme.fg,
-          }}
+          style={{ top: "calc(env(safe-area-inset-top) + 10px)", color: theme.fg }}
         >
           <span className="live-pulse shrink-0 rounded-full">
             <Avatar reader={partner} size={26} mood="reading" />
@@ -1093,13 +1008,8 @@ function Reader() {
                 <ChevronLeftIcon className="size-5" />
               </Link>
               <div className="min-w-0 flex-1 leading-tight">
-                <p className="truncate font-serif text-[15px] font-semibold">
-                  {book?.title}
-                </p>
-                <p
-                  className="truncate text-[11px]"
-                  style={{ color: theme.muted }}
-                >
+                <p className="truncate font-serif text-[15px] font-semibold">{book?.title}</p>
+                <p className="truncate text-[11px]" style={{ color: theme.muted }}>
                   {loc?.chapter}
                 </p>
               </div>
@@ -1161,11 +1071,7 @@ function Reader() {
                 me={{ color: me.color, fraction: loc?.fraction ?? 0 }}
                 partner={
                   partnerPos
-                    ? {
-                        color: partner.color,
-                        fraction: partnerPos.fraction,
-                        name: partner.name,
-                      }
+                    ? { color: partner.color, fraction: partnerPos.fraction, name: partner.name }
                     : null
                 }
                 onSeek={(f) => {
@@ -1177,11 +1083,7 @@ function Reader() {
                 muted={theme.muted}
               />
               <div className="mt-2 grid grid-cols-4 text-[10.5px]">
-                <ChromeButton
-                  icon={ListIcon}
-                  label="Contents"
-                  onClick={() => setPanel("toc")}
-                />
+                <ChromeButton icon={ListIcon} label="Contents" onClick={() => setPanel("toc")} />
                 <ChromeButton
                   icon={MessageSquareQuoteIcon}
                   label={visible.length ? `Notes · ${visible.length}` : "Notes"}
@@ -1193,11 +1095,7 @@ function Reader() {
                   disabled={!partnerPos}
                   onClick={() => partnerPos && jumpTo(partnerPos.cfi)}
                 />
-                <ChromeButton
-                  icon={ALargeSmallIcon}
-                  label="Text"
-                  onClick={() => setPanel("type")}
-                />
+                <ChromeButton icon={ALargeSmallIcon} label="Text" onClick={() => setPanel("type")} />
               </div>
             </div>
           </div>
@@ -1210,25 +1108,16 @@ function Reader() {
       {status === "ready" && goodnight && !chrome && !selection && (
         <div
           className={`sheet-in absolute inset-x-3 z-30 mx-auto flex max-w-md items-center gap-3 rounded-[28px] p-3 ${g}`}
-          style={{
-            bottom: "calc(env(safe-area-inset-bottom) + 12px)",
-            color: theme.fg,
-          }}
+          style={{ bottom: "calc(env(safe-area-inset-bottom) + 12px)", color: theme.fg }}
           role="dialog"
           aria-label="Goodnight bookmark"
         >
           <BotHead color={me.color} size={52} mood="sleepy" />
           <p className="min-w-0 flex-1 font-medium">Goodnight bookmark?</p>
-          <button
-            onClick={() => setGoodnight(false)}
-            className="rounded-full px-3 py-2.5 text-sm opacity-70"
-          >
+          <button onClick={() => setGoodnight(false)} className="rounded-full px-3 py-2.5 text-sm opacity-70">
             Not yet
           </button>
-          <button
-            onClick={sayGoodnight}
-            className="rounded-full bg-lemon px-4 py-2.5 text-sm font-semibold text-on-lemon"
-          >
+          <button onClick={sayGoodnight} className="rounded-full bg-lemon px-4 py-2.5 text-sm font-semibold text-on-lemon">
             Goodnight 🌙
           </button>
         </div>
@@ -1246,10 +1135,7 @@ function Reader() {
             viewRef.current?.goTo(target);
           }}
           className={`fade-in absolute left-1/2 z-20 flex h-9 max-w-[80vw] -translate-x-1/2 items-center gap-1.5 rounded-full px-3.5 text-xs font-medium ${g}`}
-          style={{
-            bottom: "calc(env(safe-area-inset-bottom) + 44px)",
-            color: theme.fg,
-          }}
+          style={{ bottom: "calc(env(safe-area-inset-bottom) + 44px)", color: theme.fg }}
         >
           <Undo2Icon className="size-4 shrink-0" />
           <span className="truncate">{returnTo.label}</span>
@@ -1291,10 +1177,7 @@ function Reader() {
       {selection && !composer && (
         <div
           className={`sheet-in absolute inset-x-3 z-30 mx-auto max-w-md rounded-[28px] p-2.5 ${g}`}
-          style={{
-            bottom: "calc(env(safe-area-inset-bottom) + 12px)",
-            color: theme.fg,
-          }}
+          style={{ bottom: "calc(env(safe-area-inset-bottom) + 12px)", color: theme.fg }}
           onPointerDown={(e) => e.preventDefault()}
         >
           <div className="flex justify-between px-1">
@@ -1346,11 +1229,7 @@ function Reader() {
       />
 
       {/* A highlight was tapped */}
-      <Sheet
-        open={!!openCfi && openList.length > 0}
-        onClose={() => setOpenCfi(null)}
-        tone={prefs.theme === "night" ? "dark" : "light"}
-      >
+      <Sheet open={!!openCfi && openList.length > 0} onClose={() => setOpenCfi(null)} tone={prefs.theme === "night" ? "dark" : "light"}>
         {openList.length > 0 && (
           <AnnotationThread
             list={openList}
@@ -1377,20 +1256,9 @@ function Reader() {
         )}
       </Sheet>
 
-      <QuoteCard
-        annotation={cardFor}
-        book={book}
-        me={me}
-        partner={partner}
-        onClose={() => setCardFor(null)}
-      />
+      <QuoteCard annotation={cardFor} book={book} me={me} partner={partner} onClose={() => setCardFor(null)} />
 
-      <Sheet
-        open={panel === "notes"}
-        onClose={() => setPanel(null)}
-        title="Notes"
-        tone={prefs.theme === "night" ? "dark" : "light"}
-      >
+      <Sheet open={panel === "notes"} onClose={() => setPanel(null)} title="Notes" tone={prefs.theme === "night" ? "dark" : "light"}>
         {visible.length === 0 && (
           <p className="text-sm opacity-70">Select text to highlight</p>
         )}
@@ -1407,9 +1275,7 @@ function Reader() {
               >
                 <div className="flex items-center gap-2 text-xs opacity-70">
                   <BotHead color={colorOf(a.reader_id)} size={18} />
-                  <span className="min-w-0 truncate tabular-nums">
-                    {nameOf(a.reader_id)} · {a.chapter ?? pct(a.fraction)}
-                  </span>
+                  <span className="min-w-0 truncate tabular-nums">{nameOf(a.reader_id)} · {a.chapter ?? pct(a.fraction)}</span>
                   {a.emoji && (
                     <span className="ml-auto shrink-0 text-base">{a.emoji}</span>
                   )}
@@ -1419,9 +1285,7 @@ function Reader() {
                 </p>
                 {a.note && <p className="mt-1.5 line-clamp-3 text-sm break-words [overflow-wrap:anywhere]">{a.note}</p>}
                 {(replyCountByAnnId.get(a.id) ?? 0) > 0 && (
-                  <p className="mt-1 text-xs tabular-nums opacity-60">
-                    💬 {replyCountByAnnId.get(a.id)}
-                  </p>
+                  <p className="mt-1 text-xs tabular-nums opacity-60">💬 {replyCountByAnnId.get(a.id)}</p>
                 )}
               </button>
               {a.reader_id === me.id && (
@@ -1435,9 +1299,7 @@ function Reader() {
                       .delete()
                       .eq("id", a.id);
                     if (error)
-                      return toast(
-                        isOffline() ? "You’re offline" : "Couldn’t delete",
-                      );
+                      return toast(isOffline() ? "You’re offline" : "Couldn’t delete");
                     setAnns((all) => all.filter((x) => x.id !== a.id));
                     toast("Deleted");
                   }}
@@ -1449,21 +1311,12 @@ function Reader() {
           ))}
         </div>
         {lockedCount > 0 && (
-          <p className="mt-4 rounded-2xl bg-lemon/20 p-3 text-center text-sm">
-            🔒 {lockedCount} more from {partner.name} ahead
-          </p>
+          <p className="mt-4 rounded-2xl bg-lemon/20 p-3 text-center text-sm">🔒 {lockedCount} more from {partner.name} ahead</p>
         )}
       </Sheet>
 
-      <Sheet
-        open={panel === "toc"}
-        onClose={() => setPanel(null)}
-        tone={prefs.theme === "night" ? "dark" : "light"}
-      >
-        <div
-          className="mb-4 grid grid-cols-2 rounded-full p-1 text-sm font-medium"
-          style={{ background: "rgba(127,127,127,.12)" }}
-        >
+      <Sheet open={panel === "toc"} onClose={() => setPanel(null)} tone={prefs.theme === "night" ? "dark" : "light"}>
+        <div className="mb-4 grid grid-cols-2 rounded-full p-1 text-sm font-medium" style={{ background: "rgba(127,127,127,.12)" }}>
           {(
             [
               ["chapters", "Chapters"],
@@ -1497,30 +1350,15 @@ function Reader() {
             }}
           />
         ) : bookmarks.length === 0 ? (
-          <p className="py-6 text-center text-sm opacity-60">
-            Tap the bookmark at the top to save a page
-          </p>
+          <p className="py-6 text-center text-sm opacity-60">Tap the bookmark at the top to save a page</p>
         ) : (
           <ul className="space-y-2">
             {bookmarks.map((b) => (
-              <li
-                key={b.id}
-                className="flex items-start gap-1 rounded-2xl p-3"
-                style={{ background: "rgba(127,127,127,.08)" }}
-              >
-                <button
-                  className="min-w-0 flex-1 text-left"
-                  onClick={() => jumpTo(b.cfi)}
-                >
+              <li key={b.id} className="flex items-start gap-1 rounded-2xl p-3" style={{ background: "rgba(127,127,127,.08)" }}>
+                <button className="min-w-0 flex-1 text-left" onClick={() => jumpTo(b.cfi)}>
                   <p className="flex items-center gap-1.5 text-xs opacity-60">
-                    <BookmarkIcon
-                      className="size-3.5 shrink-0"
-                      fill={me.color}
-                      stroke={me.color}
-                    />
-                    <span className="min-w-0 truncate tabular-nums">
-                      {b.chapter ?? pct(b.fraction)} · {pct(b.fraction)}
-                    </span>
+                    <BookmarkIcon className="size-3.5 shrink-0" fill={me.color} stroke={me.color} />
+                    <span className="min-w-0 truncate tabular-nums">{b.chapter ?? pct(b.fraction)} · {pct(b.fraction)}</span>
                   </p>
                   {b.excerpt && (
                     <p className="mt-1 line-clamp-2 font-serif text-[15px] leading-snug break-words [overflow-wrap:anywhere]">
@@ -1544,12 +1382,7 @@ function Reader() {
         )}
       </Sheet>
 
-      <Sheet
-        open={panel === "type"}
-        onClose={() => setPanel(null)}
-        title="Text"
-        tone={prefs.theme === "night" ? "dark" : "light"}
-      >
+      <Sheet open={panel === "type"} onClose={() => setPanel(null)} title="Text" tone={prefs.theme === "night" ? "dark" : "light"}>
         <div className="space-y-5">
           <div className="grid grid-cols-3 gap-2">
             {(Object.keys(THEMES) as Prefs["theme"][]).map((t) => (
@@ -1576,9 +1409,7 @@ function Reader() {
             >
               A−
             </button>
-            <span className="w-14 text-center text-sm tabular-nums">
-              {prefs.size}%
-            </span>
+            <span className="w-14 text-center text-sm tabular-nums">{prefs.size}%</span>
             <button
               onClick={() => setPrefs({ size: Math.min(180, prefs.size + 10) })}
               className="h-11 flex-1 rounded-2xl text-lg"
@@ -1636,8 +1467,7 @@ function Reader() {
               onClick={() => {
                 setFollowing((f) => !f);
                 setPanel(null);
-                if (!following && partnerPos)
-                  viewRef.current?.goTo(partnerPos.cfi);
+                if (!following && partnerPos) viewRef.current?.goTo(partnerPos.cfi);
               }}
               className="w-full rounded-2xl px-4 py-3.5 text-left font-semibold disabled:opacity-50"
               style={{ background: "rgba(127,127,127,.12)" }}
@@ -1646,9 +1476,7 @@ function Reader() {
                 ? "Stop following"
                 : `Follow ${partner.name}’s page turns`}
               {partnerFollowingMe && (
-                <span className="block text-xs font-normal opacity-70">
-                  {partner.name} is following you
-                </span>
+                <span className="block text-xs font-normal opacity-70">{partner.name} is following you</span>
               )}
             </button>
           </div>
@@ -1699,14 +1527,8 @@ function ProgressTrack({
   return (
     <div>
       <div className="relative h-9">
-        <div
-          className="absolute inset-x-0 top-1/2 h-1.5 -translate-y-1/2 rounded-full"
-          style={{ background: "rgba(127,127,127,.2)" }}
-        >
-          <div
-            className="h-full rounded-full"
-            style={{ width: pct(value), background: me.color }}
-          />
+        <div className="absolute inset-x-0 top-1/2 h-1.5 -translate-y-1/2 rounded-full" style={{ background: "rgba(127,127,127,.2)" }}>
+          <div className="h-full rounded-full" style={{ width: pct(value), background: me.color }} />
         </div>
         {partner && (
           <button
@@ -1741,15 +1563,10 @@ function ProgressTrack({
           style={{ left: pct(value), background: me.color }}
         />
       </div>
-      <div
-        className="flex justify-between gap-3 text-[11px] tabular-nums"
-        style={{ color: muted }}
-      >
+      <div className="flex justify-between gap-3 text-[11px] tabular-nums" style={{ color: muted }}>
         <span className="shrink-0">You · {pct(value)}</span>
         {partner && (
-          <span className="min-w-0 truncate">
-            {partner.name} · {pct(partner.fraction)}
-          </span>
+          <span className="min-w-0 truncate">{partner.name} · {pct(partner.fraction)}</span>
         )}
       </div>
     </div>
@@ -1778,12 +1595,7 @@ function TocList({
             {it.label?.trim()}
           </button>
           {it.subitems?.length ? (
-            <TocList
-              items={it.subitems}
-              current={current}
-              onGo={onGo}
-              depth={depth + 1}
-            />
+            <TocList items={it.subitems} current={current} onGo={onGo} depth={depth + 1} />
           ) : null}
         </li>
       ))}

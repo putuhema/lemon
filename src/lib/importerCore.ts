@@ -78,34 +78,8 @@ export function withoutSiteSuffix(title: string, url: URL, site: string | null) 
 }
 
 const ALLOWED_TAGS = [
-  "p",
-  "h2",
-  "h3",
-  "h4",
-  "ul",
-  "ol",
-  "li",
-  "blockquote",
-  "em",
-  "strong",
-  "b",
-  "i",
-  "a",
-  "figure",
-  "figcaption",
-  "img",
-  "br",
-  "sup",
-  "sub",
-  "table",
-  "thead",
-  "tbody",
-  "tr",
-  "th",
-  "td",
-  "pre",
-  "code",
-  "hr",
+  "p", "h2", "h3", "h4", "ul", "ol", "li", "blockquote", "em", "strong", "b", "i", "a",
+  "figure", "figcaption", "img", "br", "sup", "sub", "table", "thead", "tbody", "tr", "th", "td", "pre", "code", "hr",
 ];
 const ALLOWED_ATTRIBUTES: sanitizeHtml.IOptions["allowedAttributes"] = {
   a: ["href", "target", "rel"],
@@ -113,8 +87,7 @@ const ALLOWED_ATTRIBUTES: sanitizeHtml.IOptions["allowedAttributes"] = {
 };
 const ALLOWED_SCHEMES = ["http", "https"];
 const EXCLUSIVE_FILTER: sanitizeHtml.IOptions["exclusiveFilter"] = (frame) =>
-  (frame.tag === "img" && !frame.attribs.src) ||
-  (frame.tag === "p" && !frame.text.trim() && !frame.mediaChildren.length);
+  (frame.tag === "img" && !frame.attribs.src) || (frame.tag === "p" && !frame.text.trim() && !frame.mediaChildren.length);
 
 export function cleanArticleHtml(html: string, base: URL) {
   const absolute = (value: string | undefined) => {
@@ -131,25 +104,9 @@ export function cleanArticleHtml(html: string, base: URL) {
     allowedAttributes: ALLOWED_ATTRIBUTES,
     allowedSchemes: ALLOWED_SCHEMES,
     transformTags: {
-      h1: "h2",
-      h5: "h4",
-      h6: "h4",
-      a: (_tag, attribs) => ({
-        tagName: "a",
-        attribs: {
-          href: absolute(attribs.href) ?? "#",
-          target: "_blank",
-          rel: "noopener noreferrer",
-        },
-      }),
-      img: (_tag, attribs) => ({
-        tagName: "img",
-        attribs: {
-          src: absolute(attribs.src) ?? "",
-          alt: attribs.alt ?? "",
-          loading: "lazy",
-        },
-      }),
+      h1: "h2", h5: "h4", h6: "h4",
+      a: (_t, a) => ({ tagName: "a", attribs: { href: absolute(a.href) ?? "#", target: "_blank", rel: "noopener noreferrer" } }),
+      img: (_t, a) => ({ tagName: "img", attribs: { src: absolute(a.src) ?? "", alt: a.alt ?? "", loading: "lazy" } }),
     },
     exclusiveFilter: EXCLUSIVE_FILTER,
   } as sanitizeHtml.IOptions);

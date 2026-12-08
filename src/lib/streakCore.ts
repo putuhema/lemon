@@ -139,58 +139,6 @@ export function computeStreak(rows: DayRow[], meId: string, partnerId: string, t
     if (todayIdx > maxIdx) maxIdx = todayIdx;
   }
 
-  if (overflowMine === null && overflowTheirs === null) {
-    // Pure bitset path: zero Sets, zero sorting, zero Date allocations
-    let current = 0;
-    let cursor = (bits[todayIdx] & 3) === 3 ? todayIdx : todayIdx - 1;
-    while (cursor >= 0 && (bits[cursor] & 3) === 3) {
-      current++;
-      cursor--;
-    }
-
-    let best = 0;
-    let run = 0;
-    if (minIdx <= maxIdx) {
-      for (let idx = minIdx; idx <= maxIdx; idx++) {
-        if ((bits[idx] & 3) === 3) {
-          run++;
-          if (run > best) best = run;
-        } else {
-          run = 0;
-        }
-      }
-    }
-
-    const week = new Array<{ day: string; me: boolean; partner: boolean }>(7);
-    for (let i = 0; i < 7; i++) {
-      const b = bits[todayIdx + i - 6];
-      week[i] = {
-        day: epochDayToDay(todayEpoch + i - 6),
-        me: (b & 1) !== 0,
-        partner: (b & 2) !== 0,
-      };
-    }
-
-    const todayBits = bits[todayIdx];
-    return {
-      current,
-      best: best > current ? best : current,
-      meToday: (todayBits & 1) !== 0,
-      partnerToday: (todayBits & 2) !== 0,
-      week,
-      today,
-      on: (day) => {
-        const idx = dayToEpochDay(day) - base;
-        if (idx >= 0 && idx < span) {
-          const b = bits[idx];
-          return { me: (b & 1) !== 0, partner: (b & 2) !== 0 };
-        }
-        return { me: false, partner: false };
-      },
-    };
-  }
-
-  // Fallback for dates outside the 5.6-year window
   const hasMe = (e: number) => {
     const idx = e - base;
     return idx >= 0 && idx < span ? (bits[idx] & 1) !== 0 : overflowMine?.has(e) === true;
@@ -199,54 +147,54 @@ export function computeStreak(rows: DayRow[], meId: string, partnerId: string, t
     const idx = e - base;
     return idx >= 0 && idx < span ? (bits[idx] & 2) !== 0 : overflowTheirs?.has(e) === true;
   };
-  const bothEpoch = (e: number) => hasMe(e) && hasPartner(e);
+  const fast = overflowMine === null && overflowTheirs === null;
 
   let current = 0;
-  let cursor = bothEpoch(todayEpoch) ? todayEpoch : todayEpoch - 1;
-  while (bothEpoch(cursor)) {
-    current++;
-    cursor--;
-  }
-
-  const shared: number[] = [];
-  if (minIdx <= maxIdx) {
-    for (let idx = minIdx; idx <= maxIdx; idx++) {
-      if ((bits[idx] & 3) === 3) shared.push(base + idx);
-    }
-  }
-  if (overflowMine) {
-    for (const e of overflowMine) {
-      if (hasPartner(e)) shared.push(e);
-    }
-  }
-  shared.sort((a, b) => a - b);
-
   let best = 0;
-  let run = 0;
-  let prev = NaN;
-  for (let i = 0; i < shared.length; i++) {
-    const e = shared[i];
-    run = e === prev + 1 ? run + 1 : 1;
-    if (run > best) best = run;
-    prev = e;
+  if (fast) {
+    let cursor = (bits[todayIdx] & 3) === 3 ? todayIdx : todayIdx - 1;
+    while (cursor >= 0 && (bits[cursor] & 3) === 3) { current++; cursor--; }
+    let run = 0;
+    for (let idx = minIdx; idx <= maxIdx; idx++) {
+      if ((bits[idx] & 3) === 3) { if (++run > best) best = run; } else run = 0;
+    }
+  } else {
+    let cursor = hasMe(todayEpoch) && hasPartner(todayEpoch) ? todayEpoch : todayEpoch - 1;
+    while (hasMe(cursor) && hasPartner(cursor)) { current++; cursor--; }
+    const shared: number[] = [];
+    for (let idx = minIdx; idx <= maxIdx; idx++) if ((bits[idx] & 3) === 3) shared.push(base + idx);
+    if (overflowMine) for (const e of overflowMine) if (hasPartner(e)) shared.push(e);
+    shared.sort((a, b) => a - b);
+    let run = 0, prev = NaN;
+    for (let i = 0; i < shared.length; i++) {
+      const e = shared[i];
+      run = e === prev + 1 ? run + 1 : 1;
+      if (run > best) best = run;
+      prev = e;
+    }
   }
 
   const week = new Array<{ day: string; me: boolean; partner: boolean }>(7);
   for (let i = 0; i < 7; i++) {
-    const e = todayEpoch + i - 6;
-    week[i] = { day: epochDayToDay(e), me: hasMe(e), partner: hasPartner(e) };
+    const b = bits[todayIdx + i - 6];
+    week[i] = { day: epochDayToDay(todayEpoch + i - 6), me: (b & 1) !== 0, partner: (b & 2) !== 0 };
   }
-
+  const todayBits = bits[todayIdx];
   return {
     current,
     best: best > current ? best : current,
-    meToday: hasMe(todayEpoch),
-    partnerToday: hasPartner(todayEpoch),
+    meToday: (todayBits & 1) !== 0,
+    partnerToday: (todayBits & 2) !== 0,
     week,
     today,
     on: (day) => {
       const e = dayToEpochDay(day);
-      return { me: hasMe(e), partner: hasPartner(e) };
+      const idx = e - base;
+      if (idx >= 0 && idx < span) {
+        const b = bits[idx];
+        return { me: (b & 1) !== 0, partner: (b & 2) !== 0 };
+      }
+      return fast ? { me: false, partner: false } : { me: overflowMine?.has(e) === true, partner: overflowTheirs?.has(e) === true };
     },
   };
 }

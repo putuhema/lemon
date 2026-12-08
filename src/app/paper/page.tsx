@@ -340,9 +340,7 @@ function PaperReader({ id, join, noteId }: { id: string; join: boolean; noteId: 
         <div>
           <p className="text-4xl">📄</p>
           <p className="mt-3 font-semibold">Couldn’t open this paper.</p>
-          <Link href="/reading?tab=journals" className="mt-4 inline-block underline">
-            Back to journals
-          </Link>
+          <Link href="/reading?tab=journals" className="mt-4 inline-block underline">Back to journals</Link>
         </div>
       </main>
     );
@@ -390,9 +388,7 @@ function PaperReader({ id, join, noteId }: { id: string; join: boolean; noteId: 
             >
               <BotHead color={partnerPlace.color} size={24} mood={partnerHere ? "happy" : "idle"} />
               {partnerHere && (
-                <span className="absolute right-1 bottom-1 size-2 rounded-full bg-leaf ring-2 ring-paper" />
-              )}
-            </button>
+                <span className="absolute right-1 bottom-1 size-2 rounded-full bg-leaf ring-2 ring-paper" />)}</button>
           )}
           <button
             onClick={() => {
@@ -557,9 +553,7 @@ function PaperReader({ id, join, noteId }: { id: string; join: boolean; noteId: 
               >
                 <div className="flex items-center gap-2 text-xs text-muted">
                   <BotHead color={colorOf(n.reader_id)} size={18} />
-                  <span className="min-w-0 truncate tabular-nums">
-                    {nameOf(n.reader_id)} · {n.page ? `p. ${n.page}` : pct(n.fraction)}
-                  </span>
+                  <span className="min-w-0 truncate tabular-nums">{nameOf(n.reader_id)} · {n.page ? `p. ${n.page}` : pct(n.fraction)}</span>
                   {n.emoji && <span className="ml-auto shrink-0 text-base">{n.emoji}</span>}
                 </div>
                 <p className="mt-1.5 line-clamp-3 font-serif text-[15px] leading-snug italic break-words [overflow-wrap:anywhere]">“{n.quote}”</p>
@@ -587,9 +581,7 @@ function PaperReader({ id, join, noteId }: { id: string; join: boolean; noteId: 
           ))}
         </div>
         {lockedCount > 0 && partner && (
-          <p className="mt-4 rounded-2xl bg-lemon/20 p-3 text-center text-sm">
-            🔒 {lockedCount} more from {partner.name} ahead
-          </p>
+          <p className="mt-4 rounded-2xl bg-lemon/20 p-3 text-center text-sm">🔒 {lockedCount} more from {partner.name} ahead</p>
         )}
       </Sheet>
     </main>

@@ -241,9 +241,7 @@ export function BotHead({
   }, [mood, live]);
 
   const z = (delay: number, scale: number) => (
-    <span className="bot-z absolute" style={{ fontSize: size * scale, animationDelay: `${delay}s` }}>
-      z
-    </span>
+    <span className="bot-z absolute" style={{ fontSize: size * scale, animationDelay: `${delay}s` }}>z</span>
   );
 
   return (

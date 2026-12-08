@@ -99,13 +99,7 @@ function OurBook() {
 
       <section className="flex flex-col items-center text-center">
         {cover ? (
-          <img
-            src={cover}
-            alt=""
-            width={128}
-            height={192}
-            className="h-48 w-32 rounded-xl bg-ink/5 object-cover ring-1 ring-ink/5"
-          />
+          <img src={cover} alt="" width={128} height={192} className="h-48 w-32 rounded-xl bg-ink/5 object-cover ring-1 ring-ink/5" />
         ) : (
           <div className="flex h-48 w-32 items-end overflow-hidden rounded-xl bg-gradient-to-br from-lemon to-lemon-deep p-3 text-left font-serif font-semibold text-on-lemon">
             <span className="line-clamp-4 break-words [overflow-wrap:anywhere]">{book.title}</span>
@@ -136,9 +130,7 @@ function OurBook() {
                 <div className="h-2 flex-1 overflow-hidden rounded-full bg-ink/8">
                   <div className="h-full rounded-full" style={{ width: pct(prog?.fraction), background: reader.color }} />
                 </div>
-                <span className="w-10 text-right text-xs tabular-nums text-muted">
-                  {prog?.finished_at ? "✓" : pct(prog?.fraction)}
-                </span>
+                <span className="w-10 text-right text-xs tabular-nums text-muted">{prog?.finished_at ? "✓" : pct(prog?.fraction)}</span>
               </div>
             );
           })}

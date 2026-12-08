@@ -97,10 +97,7 @@ export function MomentFromUs() {
 
   const mine = moment.reader_id === me.id;
   return (
-    <Link
-      href={moment.href}
-      className="block rounded-3xl bg-paper p-5 ring-1 ring-ink/5 transition-transform active:scale-[0.98]"
-    >
+    <Link href={moment.href} className="block rounded-3xl bg-paper p-5 ring-1 ring-ink/5 transition-transform active:scale-[0.98]">
       <p className="text-xs font-medium tracking-wide text-muted uppercase">A moment from us</p>
       <blockquote
         className="mt-3 border-l-4 pl-3 font-serif text-[17px] leading-relaxed italic line-clamp-5 break-words [overflow-wrap:anywhere]"

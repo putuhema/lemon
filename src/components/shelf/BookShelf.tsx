@@ -235,9 +235,7 @@ export function BookShelf() {
                   </button>
                 </div>
                 {bothDone ? (
-                  <Link href={`/book?b=${b.id}`} className="mt-2 block text-xs font-medium text-leaf">
-                    Finished together 🎉
-                  </Link>
+                  <Link href={`/book?b=${b.id}`} className="mt-2 block text-xs font-medium text-leaf">Finished together 🎉</Link>
                 ) : (
                   <div className="mt-2 space-y-1">
                     <Bar color={me.color} label={me.name} value={mine?.fraction} />
@@ -319,23 +317,10 @@ export function BookShelf() {
         </div>
       </Sheet>
 
-      <Sheet
-        open={!!dupAsk}
-        onClose={() => {
-          dupAsk?.answer(false);
-          setDupAsk(null);
-        }}
-        title="Already on your shelf"
-      >
+      <Sheet open={!!dupAsk} onClose={() => { dupAsk?.answer(false); setDupAsk(null); }} title="Already on your shelf">
         <p className="mb-4 text-sm text-muted break-words [overflow-wrap:anywhere]">“{dupAsk?.book.title}”</p>
         <div className="grid grid-cols-2 gap-2">
-          <button
-            className="rounded-2xl bg-ink/5 py-3.5 font-medium"
-            onClick={() => {
-              dupAsk?.answer(false);
-              setDupAsk(null);
-            }}
-          >
+          <button className="rounded-2xl bg-ink/5 py-3.5 font-medium" onClick={() => { dupAsk?.answer(false); setDupAsk(null); }}>
             Cancel
           </button>
           <button
@@ -379,13 +364,7 @@ function UploadingCard({ preview, progress }: { preview: UploadPreview; progress
 function Cover({ book, url }: { book: Book; url?: string }) {
   if (url)
     return (
-      <img
-        src={url}
-        alt=""
-        width={200}
-        height={300}
-        className="aspect-[2/3] w-full rounded-xl bg-ink/5 object-cover ring-1 ring-ink/5"
-      />
+      <img src={url} alt="" width={200} height={300} className="aspect-[2/3] w-full rounded-xl bg-ink/5 object-cover ring-1 ring-ink/5" />
     );
   return (
     <div className="flex aspect-[2/3] w-full flex-col justify-between overflow-hidden rounded-xl bg-gradient-to-br from-lemon to-lemon-deep p-3">

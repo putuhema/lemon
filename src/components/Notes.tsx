@@ -30,14 +30,7 @@ export function NoteComposer({
   const [text, setText] = useState("");
   const [emoji, setEmoji] = useState<string | undefined>();
   return (
-    <Sheet
-      open={open}
-      onClose={() => {
-        setText("");
-        onCancel();
-      }}
-      title="Note"
-    >
+    <Sheet open={open} onClose={() => { setText(""); onCancel(); }} title="Note">
       <p className="line-clamp-3 border-l-4 border-lemon pl-3 font-serif text-[15px] italic text-ink/80 break-words [overflow-wrap:anywhere]">
         “{quote}”
       </p>
@@ -122,15 +115,9 @@ export function AnnotationThread<T extends NoteLike>({
       <div className="mt-4 space-y-3">
         {list.map((a) => (
           <div key={a.id} className="flex gap-2.5">
-            <BotHead
-              color={colorOf(a.reader_id)}
-              size={28}
-              mood={a.reader_id === meId ? "idle" : "love"}
-            />
+            <BotHead color={colorOf(a.reader_id)} size={28} mood={a.reader_id === meId ? "idle" : "love"} />
             <div className="min-w-0 flex-1">
-              <p className="truncate text-xs opacity-60">
-                {nameOf(a.reader_id)} · {timeAgo(a.created_at)} {a.emoji}
-              </p>
+              <p className="truncate text-xs opacity-60">{nameOf(a.reader_id)} · {timeAgo(a.created_at)} {a.emoji}</p>
               {editing === a.id ? (
                 <div className="mt-1">
                   <textarea
@@ -185,9 +172,7 @@ export function AnnotationThread<T extends NoteLike>({
                           .select()
                           .single();
                         if (error || !data)
-                          return onError(
-                            isOffline() ? "You’re offline" : "Couldn’t remove",
-                          );
+                          return onError(isOffline() ? "You’re offline" : "Couldn’t remove");
                         onUpdated(data as T);
                       }}
                     >
@@ -203,9 +188,7 @@ export function AnnotationThread<T extends NoteLike>({
                         .delete()
                         .eq("id", a.id);
                       if (error)
-                        return onError(
-                          isOffline() ? "You’re offline" : "Couldn’t delete",
-                        );
+                        return onError(isOffline() ? "You’re offline" : "Couldn’t delete");
                       onDeleted(a.id);
                     }}
                   >
@@ -221,9 +204,7 @@ export function AnnotationThread<T extends NoteLike>({
           <div key={r.id} className="ml-8 flex gap-2.5">
             <BotHead color={colorOf(r.reader_id)} size={22} />
             <div className="min-w-0 flex-1">
-              <p className="truncate text-xs opacity-60">
-                {nameOf(r.reader_id)} · {timeAgo(r.created_at)}
-              </p>
+              <p className="truncate text-xs opacity-60">{nameOf(r.reader_id)} · {timeAgo(r.created_at)}</p>
               <p className="mt-0.5 break-words [overflow-wrap:anywhere]">{r.body}</p>
             </div>
           </div>
@@ -237,19 +218,11 @@ export function AnnotationThread<T extends NoteLike>({
           if (!text.trim()) return;
           const { data } = await supabase
             .from("replies")
-            .insert({
-              annotation_id: first.id,
-              reader_id: meId,
-              body: text.trim(),
-            })
+            .insert({ annotation_id: first.id, reader_id: meId, body: text.trim() })
             .select()
             .single();
           if (!data)
-            return onError(
-              isOffline()
-                ? "You’re offline. Try again when connected."
-                : "Couldn’t send",
-            );
+            return onError(isOffline() ? "You’re offline. Try again when connected." : "Couldn’t send");
           onReply(data as Reply);
           setText("");
         }}

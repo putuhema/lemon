@@ -135,12 +135,7 @@ export function FridgeNote() {
       )}
 
       <Sheet open={editing} onClose={() => setEditing(false)} title="Note on the fridge">
-        <form
-          onSubmit={(e) => {
-            e.preventDefault();
-            save();
-          }}
-        >
+        <form onSubmit={(e) => { e.preventDefault(); save(); }}>
           <textarea
             autoFocus
             value={draft}
@@ -156,9 +151,7 @@ export function FridgeNote() {
             placeholder={partner ? `Something for ${partner.name}…` : "Something for them…"}
             className="w-full resize-none rounded-2xl border border-ink/10 bg-white/60 p-3 font-serif text-[17px] italic outline-none focus:border-lemon-deep dark:bg-black/20"
           />
-          <p className="mt-1 text-right text-[11px] text-muted tabular-nums">
-            {draft.length}/{MAX}
-          </p>
+          <p className="mt-1 text-right text-[11px] text-muted tabular-nums">{draft.length}/{MAX}</p>
           <button
             disabled={!draft.trim()}
             className="mt-2 w-full rounded-2xl bg-lemon py-3.5 font-semibold text-on-lemon transition-[transform,filter,opacity] duration-150 ease-out hover:brightness-[0.97] active:scale-[0.98] disabled:opacity-50"

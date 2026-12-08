@@ -125,9 +125,7 @@ export function JournalShelf() {
       {papers === null ? (
         <div className="mt-5 space-y-3">
           {[0, 1, 2].map((i) => (
-            <div key={i} className="h-28 animate-pulse rounded-3xl bg-ink/5" />
-          ))}
-        </div>
+            <div key={i} className="h-28 animate-pulse rounded-3xl bg-ink/5" />))}</div>
       ) : papers.length === 0 && !adding ? (
         <EmptyShelf onAdd={() => setAddOpen(true)} />
       ) : (
@@ -278,18 +276,8 @@ function AddSheet({
 
   return (
     <Sheet open={open} onClose={close} title="Add a journal">
-      <form
-        onSubmit={(e) => {
-          e.preventDefault();
-          if (!valid) return;
-          onLink(url.trim(), title.trim());
-          setUrl("");
-          setTitle("");
-        }}
-      >
-        <label className="block text-sm font-medium" htmlFor="paper-url">
-          Paste a link
-        </label>
+      <form onSubmit={(e) => { e.preventDefault(); if (!valid) return; onLink(url.trim(), title.trim()); setUrl(""); setTitle(""); }}>
+        <label className="block text-sm font-medium" htmlFor="paper-url">Paste a link</label>
         <p className="mt-0.5 text-xs text-muted">A PDF, a journal page, or any web article</p>
         <div className="relative mt-2">
           <LinkIcon className="pointer-events-none absolute top-1/2 left-3.5 size-4 -translate-y-1/2 text-muted" />
@@ -312,10 +300,7 @@ function AddSheet({
           maxLength={160}
           className="mt-2 w-full rounded-2xl border border-ink/10 bg-white/60 px-3.5 py-3 outline-none focus:border-lemon-deep dark:bg-black/20"
         />
-        <button
-          disabled={!valid}
-          className="mt-3 w-full rounded-2xl bg-lemon py-3.5 font-semibold text-on-lemon disabled:opacity-50"
-        >
+        <button disabled={!valid} className="mt-3 w-full rounded-2xl bg-lemon py-3.5 font-semibold text-on-lemon disabled:opacity-50">
           Add link
         </button>
       </form>

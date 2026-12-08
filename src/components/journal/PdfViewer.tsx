@@ -451,11 +451,7 @@ const PdfPage = memo(function PdfPage({
       if (!canvas || !box || !text) return;
 
       // Sharp on high-density screens, but within what a phone can hold
-      const dpr = Math.min(
-        window.devicePixelRatio || 1,
-        3,
-        Math.sqrt(MAX_CANVAS_PIXELS / (viewport.width * viewport.height)),
-      );
+      const dpr = Math.min(window.devicePixelRatio || 1, 3, Math.sqrt(MAX_CANVAS_PIXELS / (viewport.width * viewport.height)));
       // Draw off-screen first: the old picture stays (stretched) until the new one is ready
       const scratch = document.createElement("canvas");
       scratch.width = Math.floor(viewport.width * dpr);
@@ -553,9 +549,7 @@ const PdfPage = memo(function PdfPage({
         <span
           className="pointer-events-none absolute top-2 left-0 z-[3] flex items-center gap-1 rounded-r-full bg-white/95 py-0.5 pr-2 pl-1.5 text-[11px] font-medium text-[#2e2a1f] ring-1 ring-black/10"
         >
-          <span className="size-2 animate-pulse rounded-full" style={{ background: partner.color }} />
-          {partner.name} is here
-        </span>
+          <span className="size-2 animate-pulse rounded-full" style={{ background: partner.color }} />{partner.name} is here</span>
       )}
 
       <span className="pointer-events-none absolute right-2 bottom-1.5 z-[3] text-[10px] text-[#8a8170]">{number}</span>
