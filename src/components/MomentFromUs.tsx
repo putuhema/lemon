@@ -80,7 +80,8 @@ export function MomentFromUs() {
     };
   }, [me]);
 
-  if (!me || moment === undefined) return null;
+  if (!me) return null;
+  if (moment === undefined) return <div className="h-[156px] animate-pulse rounded-3xl bg-ink/5" />;
 
   if (moment === null) {
     return (

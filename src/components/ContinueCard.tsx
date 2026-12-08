@@ -26,7 +26,13 @@ export function ContinueCard({
       className="flex items-center gap-3.5 rounded-3xl bg-paper p-3 ring-1 ring-ink/5 transition-transform active:scale-[0.98]"
     >
       {cover ? (
-        <img src={cover} alt="" className="h-20 w-14 shrink-0 rounded-lg object-cover ring-1 ring-ink/5" />
+        <img
+          src={cover}
+          alt=""
+          width={56}
+          height={80}
+          className="h-20 w-14 shrink-0 rounded-lg bg-ink/5 object-cover ring-1 ring-ink/5"
+        />
       ) : (
         <div className="h-20 w-14 shrink-0 rounded-lg bg-gradient-to-br from-lemon to-lemon-deep" />
       )}

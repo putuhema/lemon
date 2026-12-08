@@ -87,7 +87,13 @@ function OurBook() {
 
       <section className="flex flex-col items-center text-center">
         {cover ? (
-          <img src={cover} alt="" className="h-48 w-32 rounded-xl object-cover ring-1 ring-ink/5" />
+          <img
+            src={cover}
+            alt=""
+            width={128}
+            height={192}
+            className="h-48 w-32 rounded-xl bg-ink/5 object-cover ring-1 ring-ink/5"
+          />
         ) : (
           <div className="flex h-48 w-32 items-end overflow-hidden rounded-xl bg-gradient-to-br from-lemon to-lemon-deep p-3 text-left font-serif font-semibold text-on-lemon">
             <span className="line-clamp-4 break-words [overflow-wrap:anywhere]">{book.title}</span>

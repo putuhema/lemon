@@ -34,6 +34,8 @@ export function SettingsSheet({ open, onClose }: { open: boolean; onClose: () =>
             </p>
           ) : !pushSupported() ? (
             <p className="text-sm text-muted">Notifications not supported</p>
+          ) : pushOn === null ? (
+            <div className="h-[52px] animate-pulse rounded-2xl bg-ink/5" />
           ) : pushOn ? (
             <p className="rounded-2xl bg-leaf/10 px-4 py-3.5 text-sm font-medium text-leaf">Notifications on ✓</p>
           ) : (

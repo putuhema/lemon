@@ -166,9 +166,13 @@ export function BookShelf() {
       />
 
       {books === null ? (
-        <div className="mt-6 grid grid-cols-2 gap-x-4 gap-y-8 sm:grid-cols-3">
-          {[0, 1].map((i) => (
-            <div key={i} className="aspect-[2/3] animate-pulse rounded-xl bg-ink/5" />
+        <div className="mt-5 grid grid-cols-2 gap-x-4 gap-y-8 sm:grid-cols-3">
+          {[0, 1, 2].map((i) => (
+            <div key={i}>
+              <div className="aspect-[2/3] animate-pulse rounded-xl bg-ink/5" />
+              <div className="mt-2.5 h-4 w-3/4 animate-pulse rounded bg-ink/5" />
+              <div className="mt-1.5 h-3 w-1/2 animate-pulse rounded bg-ink/5" />
+            </div>
           ))}
         </div>
       ) : books.length === 0 && !upload?.preview ? (
@@ -327,7 +331,7 @@ function UploadingCard({ preview, progress }: { preview: UploadPreview; progress
     <div aria-live="polite">
       <div className="relative overflow-hidden rounded-xl">
         {preview.cover ? (
-          <img src={preview.cover} alt="" className="aspect-[2/3] w-full object-cover opacity-60" />
+          <img src={preview.cover} alt="" width={200} height={300} className="aspect-[2/3] w-full bg-ink/5 object-cover opacity-60" />
         ) : (
           <div className="aspect-[2/3] w-full bg-gradient-to-br from-lemon/60 to-lemon-deep/60" />
         )}
@@ -347,7 +351,9 @@ function Cover({ book, url }: { book: Book; url?: string }) {
       <img
         src={url}
         alt=""
-        className="aspect-[2/3] w-full rounded-xl object-cover ring-1 ring-ink/5"
+        width={200}
+        height={300}
+        className="aspect-[2/3] w-full rounded-xl bg-ink/5 object-cover ring-1 ring-ink/5"
       />
     );
   return (

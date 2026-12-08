@@ -95,7 +95,7 @@ export function RightNow() {
     };
   }, [partner, load]);
 
-  if (!me || !partner || theirs === undefined) return <div className="h-[132px] animate-pulse rounded-3xl bg-ink/5" />;
+  if (!me || !partner || theirs === undefined) return <div className="h-[150px] animate-pulse rounded-3xl bg-ink/5" />;
 
   // What they have open right now ("paper:<id>" for journals)
   const openId = partnerActivity?.bookId ?? null;

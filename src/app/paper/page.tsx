@@ -387,7 +387,7 @@ function PaperReader({ id, join, noteId }: { id: string; join: boolean; noteId: 
               setZoom((z) => [1.5, 2].find((level) => level > z + 0.01) ?? 1);
             }}
             aria-label={`Zoom (${Math.round(zoom * 10) / 10}×)`}
-            className="flex h-9 shrink-0 items-center gap-1 rounded-full px-2 text-xs font-semibold tabular-nums active:bg-ink/5"
+            className="flex h-9 min-w-9 shrink-0 items-center justify-center gap-1 rounded-full px-2 text-xs font-semibold tabular-nums active:bg-ink/5"
           >
             <ZoomInIcon className="size-4.5" />
             {zoom > 1 && `${Math.round(zoom * 10) / 10}×`}

@@ -64,7 +64,8 @@ export function FridgeNote() {
     } catch {}
   }, [note, me]);
 
-  if (!me || note === undefined) return null;
+  if (!me) return null;
+  if (note === undefined) return <div className="h-[76px] animate-pulse rounded-2xl bg-ink/5" />;
 
   function open() {
     haptic("tap");
