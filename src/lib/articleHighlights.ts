@@ -4,12 +4,12 @@
  * plus O(log T) binary search per highlight range.
  */
 
-export type TextNodeLike<E = unknown> = {
+export type TextNodeLike<E = unknown, Self = unknown> = {
   length: number;
   data: string;
-  splitText(offset: number): TextNodeLike<E>;
+  splitText(offset: number): Self;
   parentNode: {
-    insertBefore(newNode: E, refNode: TextNodeLike<E> | null): unknown;
+    insertBefore(newNode: E, refNode: Self | null): unknown;
   } | null;
 };
 
@@ -46,7 +46,10 @@ export type Segment<N = TextNodeLike> = {
  * and uses binary search to locate the intersecting segments for each range in O(log T),
  * updating only the split segments in place instead of re-walking the entire DOM.
  */
-export function wrapRangesIndexed<N extends TextNodeLike<E>, E extends { appendChild(child: N): unknown }>(
+export function wrapRangesIndexed<
+  N extends TextNodeLike<E, N>,
+  E extends { appendChild(child: N): unknown },
+>(
   initialNodes: readonly N[],
   ranges: readonly { start: number; end: number; make: () => E; onWrapped?: (parts: E[]) => void }[],
 ): void {
