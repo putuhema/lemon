@@ -7,8 +7,8 @@ export async function POST(req: Request) {
   const token = req.headers.get("authorization")?.replace(/^Bearer /, "");
   if (!token) return Response.json({ error: "Not signed in" }, { status: 401 });
 
-  const { bookId, kind } = (await req.json().catch(() => ({}))) as { bookId?: string | null; kind?: NudgeKind };
-  const nudge = kind ? NUDGES[kind] : undefined;
+  const { bookId, kind } = (await req.json().catch(() => ({}))) as { bookId?: string | null; kind?: unknown };
+  const nudge = typeof kind === "string" && Object.hasOwn(NUDGES, kind) ? NUDGES[kind as NudgeKind] : undefined;
   if (!nudge) return Response.json({ error: "Unknown nudge" }, { status: 400 });
 
   const admin = createClient(process.env.NEXT_PUBLIC_SUPABASE_URL!, process.env.SUPABASE_SECRET_KEY!, {

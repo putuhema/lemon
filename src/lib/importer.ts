@@ -4,7 +4,9 @@ import { lookup } from "node:dns/promises";
 import { isIP } from "node:net";
 import { Readability } from "@mozilla/readability";
 import { parseHTML } from "linkedom";
-import sanitizeHtml from "sanitize-html";
+import { cleanArticleHtml, isPdf, isPrivateIp, withoutSiteSuffix } from "./importerCore";
+
+export { cleanArticleHtml, isPdf, isPrivateIp, withoutSiteSuffix };
 
 /** Matches the file size limit on the "papers" bucket. */
 export const PDF_MAX_BYTES = 50 * 1024 * 1024;
@@ -36,25 +38,6 @@ const HTML_MAX_BYTES = 5 * 1024 * 1024;
 const TIMEOUT_MS = 15_000;
 
 /* ---------- fetching only public addresses ---------- */
-
-export function isPrivateIp(ip: string): boolean {
-  if (isIP(ip) === 4) {
-    const [a, b] = ip.split(".").map(Number);
-    return (
-      a === 0 ||
-      a === 10 ||
-      a === 127 ||
-      (a === 100 && b >= 64 && b <= 127) ||
-      (a === 169 && b === 254) ||
-      (a === 172 && b >= 16 && b <= 31) ||
-      (a === 192 && b === 168) ||
-      a >= 224
-    );
-  }
-  const v6 = ip.toLowerCase();
-  if (v6.startsWith("::ffff:")) return isPrivateIp(v6.slice(7));
-  return v6 === "::1" || v6 === "::" || v6.startsWith("fc") || v6.startsWith("fd") || v6.startsWith("fe80");
-}
 
 /** Blocks links to the server's own network (localhost, LAN, cloud metadata). */
 async function assertPublic(url: URL) {
@@ -94,7 +77,11 @@ async function fetchLimited(
       throw new ImportError("Couldn’t reach that site. Try again later.");
     }
     if (res.status >= 300 && res.status < 400 && res.headers.get("location")) {
-      url = new URL(res.headers.get("location")!, url);
+      try {
+        url = new URL(res.headers.get("location")!, url);
+      } catch {
+        throw new ImportError("That link redirected to an invalid address.");
+      }
       continue;
     }
     if (res.status === 401 || res.status === 403 || res.status === 429) {
@@ -137,98 +124,8 @@ async function fetchLimited(
   throw new ImportError("That link redirects too many times.");
 }
 
-export function isPdf(bytes: Uint8Array, contentType: string) {
-  const magic = String.fromCharCode(...bytes.subarray(0, 5));
-  return magic === "%PDF-" || contentType.includes("application/pdf");
-}
-
-/** "Purr - Wikipedia" → "Purr": drops a trailing site name after " - ", " | " or " — ". */
-export function withoutSiteSuffix(title: string, url: URL, site: string | null) {
-  const parts = title.split(/\s+[|\-–—]\s+/);
-  if (parts.length < 2) return title;
-  const last = parts.at(-1)!.toLowerCase().replace(/\s+/g, "");
-  const host = url.hostname.toLowerCase();
-  const isSite = last.length > 0 && (host.includes(last) || (site && site.toLowerCase().replace(/\s+/g, "") === last));
-  return isSite ? parts.slice(0, -1).join(" - ").trim() : title;
-}
-
 function siteName(url: URL) {
   return url.hostname.replace(/^www\./, "");
-}
-
-/* ---------- articles: main content, cleaned ---------- */
-
-export function cleanArticleHtml(html: string, base: URL) {
-  const absolute = (value: string | undefined) => {
-    if (!value) return undefined;
-    try {
-      const u = new URL(value, base);
-      return u.protocol === "http:" || u.protocol === "https:" ? u.toString() : undefined;
-    } catch {
-      return undefined;
-    }
-  };
-  return sanitizeHtml(html, {
-    allowedTags: [
-      "p",
-      "h2",
-      "h3",
-      "h4",
-      "ul",
-      "ol",
-      "li",
-      "blockquote",
-      "em",
-      "strong",
-      "b",
-      "i",
-      "a",
-      "figure",
-      "figcaption",
-      "img",
-      "br",
-      "sup",
-      "sub",
-      "table",
-      "thead",
-      "tbody",
-      "tr",
-      "th",
-      "td",
-      "pre",
-      "code",
-      "hr",
-    ],
-    allowedAttributes: {
-      a: ["href", "target", "rel"],
-      img: ["src", "alt", "loading"],
-    },
-    allowedSchemes: ["http", "https"],
-    transformTags: {
-      h1: "h2",
-      h5: "h4",
-      h6: "h4",
-      a: (_tag, attribs) => ({
-        tagName: "a",
-        attribs: {
-          href: absolute(attribs.href) ?? "#",
-          target: "_blank",
-          rel: "noopener noreferrer",
-        },
-      }),
-      img: (_tag, attribs) => ({
-        tagName: "img",
-        attribs: {
-          src: absolute(attribs.src) ?? "",
-          alt: attribs.alt ?? "",
-          loading: "lazy",
-        },
-      }),
-    },
-    exclusiveFilter: (frame) =>
-      (frame.tag === "img" && !frame.attribs.src) ||
-      (frame.tag === "p" && !frame.text.trim() && !frame.mediaChildren.length),
-  } as sanitizeHtml.IOptions);
 }
 
 /* ---------- entry point ---------- */
@@ -287,6 +184,10 @@ export async function importUrl(raw: string): Promise<Imported> {
   }
   const clean = cleanArticleHtml(article.content, first.url);
   const { document: cleaned } = parseHTML(`<!doctype html><html><body>${clean}</body></html>`);
+  const cleanedText = cleaned.body.textContent?.replace(/\s+/g, " ").trim() ?? "";
+  if (!clean.trim() || cleanedText.length < 400) {
+    throw new ImportError("Couldn’t find an article on that page. Try another link, or upload the PDF.");
+  }
 
   return {
     kind: "article",
@@ -298,7 +199,7 @@ export async function importUrl(raw: string): Promise<Imported> {
     byline: article.byline?.trim() || null,
     site: meta("citation_journal_title") ?? article.siteName ?? meta("og:site_name") ?? siteName(first.url),
     html: clean,
-    text: cleaned.body.textContent?.replace(/\s+/g, " ").trim() ?? text,
+    text: cleanedText,
     sourceUrl: first.url.toString(),
   };
 }

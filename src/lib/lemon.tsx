@@ -141,7 +141,9 @@ export function LemonProvider({ children }: { children: ReactNode }) {
       .from("readers")
       .select("id,name,color")
       .order("created_at")
-      .then(({ data }) => setLoadedReaders({ userId, list: data ?? [] }));
+      .then(({ data, error }) => {
+        if (!error) setLoadedReaders({ userId, list: data ?? [] });
+      });
   }, [userId]);
 
   // Live channel: presence (who's online, in which book), page positions, nudges

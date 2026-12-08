@@ -9,10 +9,15 @@ let loading: Promise<PdfJs> | undefined;
 
 /** Loads pdf.js in the browser. The worker is copied to /public by scripts/copy-pdf-worker.mjs. */
 export function loadPdfjs(): Promise<PdfJs> {
-  loading ??= import("pdfjs-dist").then((pdfjs) => {
-    pdfjs.GlobalWorkerOptions.workerSrc = "/pdf.worker.min.mjs";
-    return pdfjs;
-  });
+  loading ??= import("pdfjs-dist")
+    .then((pdfjs) => {
+      pdfjs.GlobalWorkerOptions.workerSrc = "/pdf.worker.min.mjs";
+      return pdfjs;
+    })
+    .catch((err) => {
+      loading = undefined; // don't poison future retries after a transient failure
+      throw err;
+    });
   return loading;
 }
 
@@ -29,7 +34,7 @@ async function readPdf(file: File) {
     const useful = metaTitle && metaTitle.length > 3 && !/^(untitled|microsoft word|document)/i.test(metaTitle);
     return {
       pages: pdf.numPages,
-      title: useful ? metaTitle : file.name.replace(/\.pdf$/i, "").replace(/[-_]+/g, " ").trim(),
+      title: useful ? metaTitle : file.name.replace(/\.pdf$/i, "").replace(/[-_]+/g, " ").trim() || "Untitled PDF",
       author: info.Author?.trim() || null,
     };
   } finally {

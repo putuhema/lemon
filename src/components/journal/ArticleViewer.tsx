@@ -196,7 +196,7 @@ export const ArticleViewer = forwardRef<PaperViewerHandle, Props>(function Artic
       article!.style.transformOrigin = `${cx - box.left}px ${cy - box.top}px`;
     }
     function onMove(event: TouchEvent) {
-      if (!start || event.touches.length !== 2) return;
+      if (!start || start.dist <= 0 || event.touches.length !== 2) return;
       event.preventDefault();
       next = Math.min(MAX_ARTICLE_ZOOM, Math.max(1, (start.zoom * distance(event.touches)) / start.dist));
       article!.style.transform = `scale(${next / start.zoom})`;
