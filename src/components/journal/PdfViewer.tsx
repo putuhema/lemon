@@ -13,12 +13,17 @@ export const MAX_ZOOM = 4;
 const MAX_CANVAS_PIXELS = 10_000_000;
 
 /** Merge per-span rectangles on the same line into one, so a sentence becomes a few bars. */
-function mergeRects(rects: Rect[]): Rect[] {
+export function mergeRects(rects: Rect[]): Rect[] {
   const sorted = [...rects].sort((p, q) => p.y - q.y || p.x - q.x);
   const out: Rect[] = [];
   for (const r of sorted) {
     const last = out.at(-1);
-    if (last && Math.abs(last.y - r.y) < r.h * 0.5 && r.x <= last.x + last.w + 0.02) {
+    if (
+      last &&
+      Math.abs(last.y - r.y) < Math.max(last.h, r.h) * 0.5 &&
+      r.x <= last.x + last.w + 0.02 &&
+      last.x <= r.x + r.w + 0.02
+    ) {
       const right = Math.max(last.x + last.w, r.x + r.w);
       const bottom = Math.max(last.y + last.h, r.y + r.h);
       last.x = Math.min(last.x, r.x);
@@ -162,7 +167,7 @@ export const PdfViewer = forwardRef<PaperViewerHandle, Props>(function PdfViewer
       content!.style.willChange = "transform";
     }
     function onMove(event: TouchEvent) {
-      if (!start || event.touches.length !== 2) return;
+      if (!start || start.dist <= 0 || event.touches.length !== 2) return;
       event.preventDefault();
       next = Math.min(MAX_ZOOM, Math.max(1, (start.zoom * distance(event.touches)) / start.dist));
       content!.style.transform = `scale(${next / start.zoom})`;

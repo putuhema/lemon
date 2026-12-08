@@ -53,8 +53,8 @@ export function MonthCalendar({ streak, me, partner }: { streak: Streak; me: Rea
       <p className="mt-5 font-serif text-[17px] font-semibold">{monthName}</p>
 
       <div className="mt-2 grid grid-cols-7 gap-y-1 text-center" role="grid" aria-label={`Reading days in ${monthName}`}>
-        {WEEKDAYS.map((d) => (
-          <span key={d} className="pb-1 text-[10px] font-medium text-muted uppercase">
+        {WEEKDAYS.map((d, i) => (
+          <span key={i} className="pb-1 text-[10px] font-medium text-muted uppercase">
             {d}
           </span>
         ))}

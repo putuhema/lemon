@@ -76,6 +76,7 @@ export function FridgeNote() {
     const body = draft.trim().slice(0, MAX);
     if (!body || !me) return;
     setEditing(false);
+    setFresh(false);
     haptic("success");
     const row = { id: true, body, reader_id: me.id, updated_at: new Date().toISOString() };
     const previous = note;
@@ -89,6 +90,7 @@ export function FridgeNote() {
 
   async function takeDown() {
     setEditing(false);
+    setFresh(false);
     haptic("tick");
     const previous = note;
     setNote(null);

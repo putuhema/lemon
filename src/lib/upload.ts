@@ -103,7 +103,11 @@ export async function uploadBook(
     .insert({ id, title, author, file_path, cover_path, uploaded_by: readerId })
     .select()
     .single();
-  if (error) throw new Error(`Couldn’t save the book: ${error.message}`);
+  if (error) {
+    const uploaded = [file_path, ...(cover_path ? [cover_path] : [])];
+    await supabase.storage.from(BUCKET).remove(uploaded).catch(() => {});
+    throw new Error(`Couldn’t save the book: ${error.message}`);
+  }
   return data as Book;
 }
 

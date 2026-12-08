@@ -36,6 +36,17 @@ export async function POST(req: Request) {
   }
 
   if (imported.kind === "pdf") {
+    const rawSegment = new URL(imported.sourceUrl).pathname.split("/").pop() ?? "";
+    let decodedSegment = rawSegment;
+    try {
+      decodedSegment = decodeURIComponent(rawSegment);
+    } catch {
+      // keep raw segment when percent-encoding is malformed
+    }
+    const fileName = decodedSegment
+      .replace(/\.pdf$/i, "")
+      .replace(/[-_]+/g, " ")
+      .trim();
     const path = `${reader.id}/${randomUUID()}.pdf`;
     const { error: uploadError } = await admin.storage
       .from("papers")
@@ -44,10 +55,6 @@ export async function POST(req: Request) {
       console.error("[papers/import] upload", uploadError);
       return Response.json({ error: "Couldn’t save the PDF" }, { status: 500 });
     }
-    const fileName = decodeURIComponent(new URL(imported.sourceUrl).pathname.split("/").pop() ?? "")
-      .replace(/\.pdf$/i, "")
-      .replace(/[-_]+/g, " ")
-      .trim();
     const { data, error } = await admin
       .from("papers")
       .insert({

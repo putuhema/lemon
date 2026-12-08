@@ -45,26 +45,58 @@ type Outbox = { progress: Record<string, ProgressRow>; pages: Record<string, num
 
 function read(): Outbox {
   try {
-    return { progress: {}, pages: {}, ...JSON.parse(localStorage.getItem(KEY) ?? "{}") };
+    const raw = JSON.parse(localStorage.getItem(KEY) ?? "{}");
+    const progress =
+      raw && typeof raw.progress === "object" && raw.progress !== null && !Array.isArray(raw.progress)
+        ? (raw.progress as Record<string, ProgressRow>)
+        : {};
+    const pages =
+      raw && typeof raw.pages === "object" && raw.pages !== null && !Array.isArray(raw.pages)
+        ? (raw.pages as Record<string, number>)
+        : {};
+    return { progress, pages };
   } catch {
     return { progress: {}, pages: {} };
   }
 }
-const write = (o: Outbox) => localStorage.setItem(KEY, JSON.stringify(o));
+const write = (o: Outbox) => {
+  try {
+    localStorage.setItem(KEY, JSON.stringify(o));
+  } catch {
+    // storage unavailable or quota exceeded
+  }
+};
 
 /** Save your place, or keep it for later if there's no connection. */
 export async function saveProgress(row: ProgressRow) {
+  const key = `${row.reader_id}:${row.book_id}`;
   if (!isOffline()) {
     const { error } = await supabase.from("progress").upsert(row);
-    if (!error) return;
+    if (!error) {
+      // Clear any stale offline entry so a later flush cannot revert newer online progress
+      const o = read();
+      if (o.progress[key] && o.progress[key].updated_at <= row.updated_at) {
+        delete o.progress[key];
+        write(o);
+      }
+      return;
+    }
   }
   const o = read();
-  o.progress[`${row.reader_id}:${row.book_id}`] = row; // only the latest place matters
+  const prev = o.progress[key];
+  o.progress[key] = prev
+    ? {
+        ...row,
+        max_fraction: Math.max(prev.max_fraction, row.max_fraction),
+        finished_at: prev.finished_at ?? row.finished_at,
+      }
+    : row;
   write(o);
 }
 
 /** Count pages toward a day's streak later. */
 export function queuePages(day: string, pages: number) {
+  if (pages <= 0) return;
   const o = read();
   o.pages[day] = (o.pages[day] ?? 0) + pages;
   write(o);
@@ -76,18 +108,26 @@ export async function flushOutbox() {
   if (flushing || isOffline()) return;
   flushing = true;
   try {
-    const o = read();
-    for (const [key, row] of Object.entries(o.progress)) {
+    const snapshot = read();
+    for (const [key, row] of Object.entries(snapshot.progress)) {
       const { error } = await supabase.from("progress").upsert(row);
       if (error) break;
-      delete o.progress[key];
-      write(o);
+      // Re-read after await so concurrent offline saves are not clobbered
+      const latest = read();
+      if (latest.progress[key]?.updated_at === row.updated_at) {
+        delete latest.progress[key];
+        write(latest);
+      }
     }
-    for (const [day, pages] of Object.entries(o.pages)) {
+    for (const [day, pages] of Object.entries(snapshot.pages)) {
       const { error } = await supabase.rpc("log_reading", { p_day: day, p_pages: pages });
       if (error) break;
-      delete o.pages[day];
-      write(o);
+      // Re-read after await and subtract only the flushed delta
+      const latest = read();
+      const remaining = (latest.pages[day] ?? 0) - pages;
+      if (remaining <= 0) delete latest.pages[day];
+      else latest.pages[day] = remaining;
+      write(latest);
     }
   } finally {
     flushing = false;
