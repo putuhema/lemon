@@ -39,13 +39,13 @@ export function Sheet({
     <MotionConfig reducedMotion="user">
       <AnimatePresence>
         {open && (
-          <div className="fixed inset-0 z-50 flex items-end justify-center px-2 pb-[calc(env(safe-area-inset-bottom)+8px)]">
+          <div className="fixed inset-0 z-50 flex items-end justify-center pl-[max(env(safe-area-inset-left),8px)] pr-[max(env(safe-area-inset-right),8px)] pb-[calc(env(safe-area-inset-bottom)+8px)]">
             <motion.div
               initial={{ opacity: 0 }}
               animate={{ opacity: 1 }}
               exit={{ opacity: 0 }}
-              transition={{ duration: 0.2 }}
-              className={`absolute inset-0 backdrop-blur-[2px] ${dark ? "bg-black/45" : "bg-cream/70"}`}
+              transition={{ duration: 0.18, ease: [0.22, 1, 0.36, 1] }}
+              className={`absolute inset-0 touch-none backdrop-blur-[2px] ${dark ? "bg-black/45" : "bg-cream/70"}`}
               onClick={onClose}
             />
             <motion.div
@@ -54,7 +54,7 @@ export function Sheet({
               initial={{ y: "100%" }}
               animate={{ y: 0 }}
               exit={{ y: "110%" }}
-              transition={{ type: "spring", stiffness: 420, damping: 38 }}
+              transition={{ type: "spring", stiffness: 460, damping: 42, mass: 0.9 }}
               drag="y"
               dragListener={false}
               dragControls={drag}
@@ -71,7 +71,7 @@ export function Sheet({
                 onPointerDown={(e) => drag.start(e)}
               >
                 <div className={`mx-auto mb-3 h-1.5 w-10 rounded-full ${dark ? "bg-white/20" : "bg-ink/15"}`} />
-                {title && <h3 className="mb-4 font-serif text-lg font-semibold leading-snug">{title}</h3>}
+                {title && <h3 className="mb-4 line-clamp-2 font-serif text-lg font-semibold leading-snug break-words [overflow-wrap:anywhere]">{title}</h3>}
               </div>
               <div className="min-h-0 overflow-y-auto overscroll-contain px-5 pb-4">{children}</div>
             </motion.div>

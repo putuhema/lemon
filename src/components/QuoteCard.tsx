@@ -35,17 +35,32 @@ async function svgImage(svg: SVGSVGElement) {
   }
 }
 
-/** Break text into lines that fit a width. */
+/** Break text into lines that fit a width, splitting overlong unbreakable words too. */
 function wrap(ctx: CanvasRenderingContext2D, text: string, maxWidth: number) {
   const lines: string[] = [];
   for (const para of text.split(/\n+/)) {
     let line = "";
     for (const word of para.split(/\s+/).filter(Boolean)) {
       const next = line ? `${line} ${word}` : word;
-      if (ctx.measureText(next).width > maxWidth && line) {
-        lines.push(line);
-        line = word;
-      } else line = next;
+      if (ctx.measureText(next).width <= maxWidth) {
+        line = next;
+      } else {
+        if (line) lines.push(line);
+        if (ctx.measureText(word).width <= maxWidth) {
+          line = word;
+        } else {
+          let chunk = "";
+          for (const ch of word) {
+            if (ctx.measureText(chunk + ch).width > maxWidth && chunk) {
+              lines.push(chunk);
+              chunk = ch;
+            } else {
+              chunk += ch;
+            }
+          }
+          line = chunk;
+        }
+      }
     }
     if (line) lines.push(line);
   }
@@ -241,14 +256,14 @@ export function QuoteCard({
         <button
           disabled={!file}
           onClick={save}
-          className="flex items-center justify-center gap-2 rounded-2xl bg-ink/5 py-3.5 font-medium disabled:opacity-50"
+          className="flex items-center justify-center gap-2 rounded-2xl bg-ink/5 py-3.5 font-medium transition-[background-color,transform,opacity] duration-150 ease-out hover:bg-ink/8 active:scale-[0.98] disabled:opacity-50"
         >
           <DownloadIcon className="size-4" /> Save
         </button>
         <button
           disabled={!file}
           onClick={share}
-          className="flex items-center justify-center gap-2 rounded-2xl bg-lemon py-3.5 font-semibold disabled:opacity-50 text-on-lemon"
+          className="flex items-center justify-center gap-2 rounded-2xl bg-lemon py-3.5 font-semibold text-on-lemon transition-[transform,filter,opacity] duration-150 ease-out hover:brightness-[0.97] active:scale-[0.98] disabled:opacity-50"
         >
           <Share2Icon className="size-4" /> Share
         </button>

@@ -134,14 +134,14 @@ export function JournalShelf() {
         <div className="mt-5 space-y-3">
           {adding && (
             <div className="rounded-3xl bg-paper p-4 ring-1 ring-ink/5" aria-live="polite">
-              <p className="line-clamp-2 font-serif text-[16px] font-semibold leading-snug">{adding.label}</p>
+              <p className="line-clamp-2 font-serif text-[16px] font-semibold leading-snug break-words [overflow-wrap:anywhere]">{adding.label}</p>
               <p className="mt-1 text-xs text-muted">
                 {adding.progress > 0 ? `Uploading · ${Math.round(adding.progress * 100)}%` : "Adding…"}
               </p>
               <div className="mt-3 h-1.5 overflow-hidden rounded-full bg-ink/8">
                 <div
-                  className={`h-full rounded-full bg-lemon-deep transition-[width] duration-200 ${adding.progress ? "" : "animate-pulse"}`}
-                  style={{ width: `${Math.max(adding.progress ? 4 : 30, adding.progress * 100)}%` }}
+                  className={`h-full w-full origin-left rounded-full bg-lemon-deep transition-transform duration-200 ease-out ${adding.progress ? "" : "animate-pulse"}`}
+                  style={{ transform: `scaleX(${Math.max(adding.progress ? 0.04 : 0.3, Math.min(1, adding.progress))})` }}
                 />
               </div>
             </div>
@@ -158,8 +158,8 @@ export function JournalShelf() {
                     <span className="grid size-10 shrink-0 place-items-center rounded-2xl bg-lemon/30 text-ink">
                       <Icon className="size-5" strokeWidth={1.8} />
                     </span>
-                    <span className="min-w-0">
-                      <span className="line-clamp-2 font-serif text-[16px] font-semibold leading-snug">{p.title}</span>
+                    <span className="min-w-0 flex-1">
+                      <span className="line-clamp-2 font-serif text-[16px] font-semibold leading-snug break-words [overflow-wrap:anywhere]">{p.title}</span>
                       <span className="mt-0.5 block truncate text-xs text-muted">
                         {[p.kind === "pdf" ? "PDF" : "Article", p.source, p.byline].filter(Boolean).join(" · ")}
                       </span>
@@ -167,7 +167,7 @@ export function JournalShelf() {
                   </Link>
                   <button
                     onClick={() => setMenuPaper(p)}
-                    className="-mr-1 shrink-0 rounded-full px-1.5 text-lg leading-none text-muted"
+                    className="-mt-1.5 -mr-2 grid size-10 shrink-0 place-items-center rounded-full text-lg leading-none text-muted active:bg-ink/5"
                     aria-label="Paper options"
                   >
                     ⋯
@@ -197,13 +197,13 @@ export function JournalShelf() {
                 href={menuPaper.source_url}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="flex w-full items-center gap-2 rounded-2xl bg-ink/5 px-4 py-3.5 text-left font-medium"
+                className="flex w-full items-center gap-2 rounded-2xl bg-ink/5 px-4 py-3.5 text-left font-medium transition-[background-color,transform] duration-150 ease-out hover:bg-ink/8 active:scale-[0.98]"
               >
                 <ExternalLinkIcon className="size-4" /> Open the original
               </a>
             )}
             <button
-              className="w-full rounded-2xl bg-ink/5 px-4 py-3.5 text-left font-medium"
+              className="w-full rounded-2xl bg-ink/5 px-4 py-3.5 text-left font-medium transition-[background-color,transform] duration-150 ease-out hover:bg-ink/8 active:scale-[0.98]"
               onClick={async () => {
                 setMenuPaper(null);
                 haptic("tap");
@@ -213,7 +213,7 @@ export function JournalShelf() {
               Read together
             </button>
             <button
-              className="w-full rounded-2xl bg-red-50 px-4 py-3.5 text-left font-medium text-red-700 dark:bg-red-500/15 dark:text-red-300"
+              className="w-full rounded-2xl bg-red-50 px-4 py-3.5 text-left font-medium text-red-700 transition-[background-color,transform] duration-150 ease-out hover:bg-red-100 active:scale-[0.98] dark:bg-red-500/15 dark:text-red-300 dark:hover:bg-red-500/20"
               onClick={() => {
                 setRemoveAsk(menuPaper);
                 setMenuPaper(null);
@@ -355,7 +355,7 @@ function EmptyShelf({ onAdd }: { onAdd: () => void }) {
       <p className="text-4xl">📄</p>
       <p className="mt-3 font-serif text-lg font-semibold">No journals yet</p>
       <p className="mt-1 text-sm text-muted">Papers and articles you read together</p>
-      <button onClick={onAdd} className="mt-4 rounded-full bg-lemon px-5 py-2.5 font-semibold text-on-lemon">
+      <button onClick={onAdd} className="mt-4 rounded-full bg-lemon px-5 py-2.5 font-semibold text-on-lemon transition-[transform,filter] duration-150 ease-out hover:brightness-[0.97] active:scale-95">
         Add a journal
       </button>
     </div>

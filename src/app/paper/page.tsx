@@ -367,7 +367,7 @@ function PaperReader({ id, join, noteId }: { id: string; join: boolean; noteId: 
   return (
     <main className="fixed inset-0 flex flex-col bg-cream">
       {/* Header */}
-      <header className="pointer-events-none fixed inset-x-0 top-0 z-30 px-3 pt-[calc(env(safe-area-inset-top)+8px)]">
+      <header className="pointer-events-none fixed inset-x-0 top-0 z-30 px-safe pt-[calc(env(safe-area-inset-top)+8px)]">
         <div className={`pointer-events-auto mx-auto flex h-12 max-w-2xl items-center gap-1 rounded-full pr-1.5 pl-1.5 ${glass}`}>
           <Link
             href="/reading?tab=journals"
@@ -400,7 +400,7 @@ function PaperReader({ id, join, noteId }: { id: string; join: boolean; noteId: 
               setZoom((z) => [1.5, 2].find((level) => level > z + 0.01) ?? 1);
             }}
             aria-label={`Zoom (${Math.round(zoom * 10) / 10}×)`}
-            className="flex h-9 shrink-0 items-center gap-1 rounded-full px-2 text-xs font-semibold tabular-nums active:bg-ink/5"
+            className="flex h-9 min-w-9 shrink-0 items-center justify-center gap-1 rounded-full px-2 text-xs font-semibold tabular-nums active:bg-ink/5"
           >
             <ZoomInIcon className="size-4.5" />
             {zoom > 1 && `${Math.round(zoom * 10) / 10}×`}
@@ -408,7 +408,7 @@ function PaperReader({ id, join, noteId }: { id: string; join: boolean; noteId: 
           <button
             onClick={() => setNotesOpen(true)}
             aria-label="Notes"
-            className="flex h-9 shrink-0 items-center gap-1 rounded-full px-2 text-xs font-semibold active:bg-ink/5"
+            className="flex h-9 shrink-0 items-center gap-1 rounded-full px-2 text-xs font-semibold tabular-nums active:bg-ink/5"
           >
             <MessageSquareQuoteIcon className="size-4.5" />
             {visible.length > 0 && visible.length}
@@ -472,14 +472,14 @@ function PaperReader({ id, join, noteId }: { id: string; join: boolean; noteId: 
           <div className="mt-1.5 grid grid-cols-3 gap-1.5 text-sm font-semibold">
             <button
               onClick={() => createNote({})}
-              className="flex h-11 items-center justify-center gap-1.5 rounded-full"
+              className="flex h-11 items-center justify-center gap-1.5 rounded-full transition-transform duration-150 ease-out active:scale-[0.97]"
               style={{ background: me.color + "55" }}
             >
               <HighlighterIcon className="size-4" /> Highlight
             </button>
             <button
               onClick={() => setComposer(true)}
-              className="flex h-11 items-center justify-center gap-1.5 rounded-full bg-lemon text-on-lemon"
+              className="flex h-11 items-center justify-center gap-1.5 rounded-full bg-lemon text-on-lemon transition-[transform,filter] duration-150 ease-out hover:brightness-[0.97] active:scale-[0.97]"
             >
               <PenLineIcon className="size-4" /> Note
             </button>
@@ -490,7 +490,7 @@ function PaperReader({ id, join, noteId }: { id: string; join: boolean; noteId: 
                 setSelection(null);
                 toast("Copied");
               }}
-              className="flex h-11 items-center justify-center gap-1.5 rounded-full bg-ink/10"
+              className="flex h-11 items-center justify-center gap-1.5 rounded-full bg-ink/10 transition-[background-color,transform] duration-150 ease-out hover:bg-ink/15 active:scale-[0.97]"
             >
               <CopyIcon className="size-4" /> Copy
             </button>
@@ -557,13 +557,15 @@ function PaperReader({ id, join, noteId }: { id: string; join: boolean; noteId: 
               >
                 <div className="flex items-center gap-2 text-xs text-muted">
                   <BotHead color={colorOf(n.reader_id)} size={18} />
-                  {nameOf(n.reader_id)} · {n.page ? `p. ${n.page}` : pct(n.fraction)}
-                  {n.emoji && <span className="ml-auto text-base">{n.emoji}</span>}
+                  <span className="min-w-0 truncate tabular-nums">
+                    {nameOf(n.reader_id)} · {n.page ? `p. ${n.page}` : pct(n.fraction)}
+                  </span>
+                  {n.emoji && <span className="ml-auto shrink-0 text-base">{n.emoji}</span>}
                 </div>
-                <p className="mt-1.5 line-clamp-3 font-serif text-[15px] leading-snug italic">“{n.quote}”</p>
-                {n.note && <p className="mt-1.5 text-sm">{n.note}</p>}
+                <p className="mt-1.5 line-clamp-3 font-serif text-[15px] leading-snug italic break-words [overflow-wrap:anywhere]">“{n.quote}”</p>
+                {n.note && <p className="mt-1.5 line-clamp-3 text-sm break-words [overflow-wrap:anywhere]">{n.note}</p>}
                 {(replyCountByAnnId.get(n.id) ?? 0) > 0 && (
-                  <p className="mt-1 text-xs text-muted">💬 {replyCountByAnnId.get(n.id)}</p>
+                  <p className="mt-1 text-xs tabular-nums text-muted">💬 {replyCountByAnnId.get(n.id)}</p>
                 )}
               </button>
               {n.reader_id === me.id && (

@@ -12,7 +12,7 @@ const spring: Transition = { type: "spring", stiffness: 520, damping: 40 };
 /** The header: a floating glass pill. Pages scroll under it. */
 export function TopBar({ children }: { children: ReactNode }) {
   return (
-    <header className="pointer-events-none fixed inset-x-0 top-0 z-30 px-3 pt-[calc(env(safe-area-inset-top)+8px)]">
+    <header className="pointer-events-none fixed inset-x-0 top-0 z-30 px-safe pt-[calc(env(safe-area-inset-top)+8px)]">
       <div className={`pointer-events-auto mx-auto flex h-12 max-w-2xl items-center gap-1.5 rounded-full pr-1.5 pl-3 ${glass}`}>
         {children}
       </div>
@@ -28,7 +28,7 @@ type Item =
 export function FloatingNav({ items, active }: { items: Item[]; active: string }) {
   return (
     <MotionConfig reducedMotion="user" transition={spring}>
-      <div className="pointer-events-none fixed inset-x-0 bottom-0 z-40 flex justify-center px-3 pb-[calc(env(safe-area-inset-bottom)+12px)]">
+      <div className="pointer-events-none fixed inset-x-0 bottom-0 z-40 flex justify-center px-safe pb-[calc(env(safe-area-inset-bottom)+12px)]">
         <LayoutGroup>
           <nav aria-label="Navigation" className={`pointer-events-auto flex items-center rounded-full p-1 ${glass}`}>
             {items.map((item) => (
@@ -66,7 +66,7 @@ function NavItem({ item, active, narrow }: { item: Item; active: boolean; narrow
           })()
         )
       )}
-      <span className="relative text-[10.5px] leading-none">{item.label}</span>
+      <span className="relative max-w-full truncate px-1.5 text-[10.5px] leading-none">{item.label}</span>
     </>
   );
   // Five tabs still fit a small phone (375px) with room to spare

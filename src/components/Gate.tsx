@@ -18,7 +18,7 @@ export function NotMember() {
     <main className="grid min-h-dvh place-items-center px-8 text-center">
       <div>
         <p className="text-4xl">🍋</p>
-        <p className="mt-3 font-semibold">This account isn’t one of Lemon’s two readers.</p>
+        <p className="mt-3 font-semibold text-balance">This account isn’t one of Lemon’s two readers.</p>
         <button className="mt-4 underline" onClick={() => supabase.auth.signOut()}>
           Sign out
         </button>

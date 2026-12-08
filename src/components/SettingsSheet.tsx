@@ -34,11 +34,13 @@ export function SettingsSheet({ open, onClose }: { open: boolean; onClose: () =>
             </p>
           ) : !pushSupported() ? (
             <p className="text-sm text-muted">Notifications not supported</p>
+          ) : pushOn === null ? (
+            <div className="h-[52px] animate-pulse rounded-2xl bg-ink/5" />
           ) : pushOn ? (
             <p className="rounded-2xl bg-leaf/10 px-4 py-3.5 text-sm font-medium text-leaf">Notifications on ✓</p>
           ) : (
             <button
-              className="w-full rounded-2xl bg-lemon px-4 py-3.5 font-semibold text-on-lemon"
+              className="w-full rounded-2xl bg-lemon px-4 py-3.5 font-semibold text-on-lemon transition-[transform,filter] duration-150 ease-out hover:brightness-[0.97] active:scale-[0.98]"
               onClick={async () => {
                 try {
                   await enablePush(me!.id);
@@ -70,7 +72,7 @@ export function SettingsSheet({ open, onClose }: { open: boolean; onClose: () =>
                 setThemePref(pref);
                 setThemePrefState(pref);
               }}
-              className={`rounded-xl py-2.5 transition-colors ${themePref === pref ? "bg-paper text-ink" : "text-muted"}`}
+              className={`rounded-xl py-2.5 transition-[color,background-color,transform] duration-150 ease-out active:scale-[0.97] ${themePref === pref ? "bg-paper text-ink ring-1 ring-ink/5" : "text-muted hover:text-ink"}`}
             >
               {label}
             </button>
@@ -92,7 +94,7 @@ export function SettingsSheet({ open, onClose }: { open: boolean; onClose: () =>
           />
         </label>
         <button
-          className="w-full rounded-2xl bg-ink/5 px-4 py-3.5 text-left font-medium"
+          className="w-full rounded-2xl bg-ink/5 px-4 py-3.5 text-left font-medium transition-[background-color,transform] duration-150 ease-out hover:bg-ink/8 active:scale-[0.98]"
           onClick={() => supabase.auth.signOut()}
         >
           Sign out

@@ -64,7 +64,8 @@ export function FridgeNote() {
     } catch {}
   }, [note, me]);
 
-  if (!me || note === undefined) return null;
+  if (!me) return null;
+  if (note === undefined) return <div className="h-[76px] animate-pulse rounded-2xl bg-ink/5" />;
 
   function open() {
     haptic("tap");
@@ -119,8 +120,8 @@ export function FridgeNote() {
               label={nameOf(note.reader_id)}
             />
           </span>
-          <p className="text-center font-serif text-[17px] leading-snug text-balance italic">{note.body}</p>
-          <p className="mt-1.5 text-center text-[11px] text-muted">
+          <p className="text-center font-serif text-[17px] leading-snug text-balance italic break-words [overflow-wrap:anywhere]">{note.body}</p>
+          <p className="mt-1.5 truncate text-center text-[11px] text-muted">
             {note.reader_id === me.id ? "You" : nameOf(note.reader_id)} · {timeAgo(note.updated_at)}
           </p>
         </button>
@@ -160,7 +161,7 @@ export function FridgeNote() {
           </p>
           <button
             disabled={!draft.trim()}
-            className="mt-2 w-full rounded-2xl bg-lemon py-3.5 font-semibold text-on-lemon disabled:opacity-50"
+            className="mt-2 w-full rounded-2xl bg-lemon py-3.5 font-semibold text-on-lemon transition-[transform,filter,opacity] duration-150 ease-out hover:brightness-[0.97] active:scale-[0.98] disabled:opacity-50"
           >
             {note ? "Replace the note" : "Put it up"}
           </button>
@@ -168,7 +169,7 @@ export function FridgeNote() {
             <button
               type="button"
               onClick={takeDown}
-              className="mt-2 w-full rounded-2xl bg-ink/5 py-3.5 font-medium"
+              className="mt-2 w-full rounded-2xl bg-ink/5 py-3.5 font-medium transition-[background-color,transform] duration-150 ease-out hover:bg-ink/8 active:scale-[0.98]"
             >
               Take it down
             </button>

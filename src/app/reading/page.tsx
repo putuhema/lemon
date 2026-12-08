@@ -93,7 +93,7 @@ function Reading() {
         </p>
       )}
 
-      <MotionConfig reducedMotion="user" transition={{ type: "spring", stiffness: 520, damping: 40 }}>
+      <MotionConfig reducedMotion="user">
         <LayoutGroup id="reading-tabs">
           <div role="tablist" aria-label="What to read" className="grid grid-cols-2 rounded-full bg-ink/5 p-1 text-sm font-semibold">
             {(
@@ -108,26 +108,30 @@ function Reading() {
                 aria-selected={tab === id}
                 aria-controls={`shelf-${id}`}
                 onClick={() => choose(id)}
-                className={`relative rounded-full py-2.5 transition-colors ${tab === id ? "text-ink" : "text-muted"}`}
+                className={`relative rounded-full py-2.5 transition-colors duration-150 ${tab === id ? "text-ink" : "text-muted"}`}
               >
-                {tab === id && <motion.span layoutId="reading-tab" className="absolute inset-0 rounded-full bg-paper ring-1 ring-ink/5" />}
+                {tab === id && (
+                  <motion.span
+                    layoutId="reading-tab"
+                    transition={{ type: "spring", stiffness: 520, damping: 42 }}
+                    className="absolute inset-0 rounded-full bg-paper ring-1 ring-ink/5"
+                  />
+                )}
                 <span className="relative">{label}</span>
               </button>
             ))}
           </div>
         </LayoutGroup>
-      </MotionConfig>
 
-      {/* Both stay mounted, so an upload keeps going if you switch over.
-          Each slides in from its own side: Books from the left, Journals from the right. */}
-      <MotionConfig reducedMotion="user">
+        {/* Both stay mounted, so an upload keeps going if you switch over.
+            Each slides in from its own side: Books from the left, Journals from the right. */}
         <motion.section
           id="shelf-books"
           role="tabpanel"
           hidden={tab !== "books"}
           initial={false}
-          animate={tab === "books" ? { opacity: 1, x: 0 } : { opacity: 0, x: -28 }}
-          transition={{ type: "spring", stiffness: 420, damping: 38 }}
+          animate={tab === "books" ? { opacity: 1, x: 0 } : { opacity: 0, x: -16 }}
+          transition={{ duration: 0.2, ease: [0.22, 1, 0.36, 1] }}
           className="mt-6"
         >
           <BookShelf />
@@ -137,8 +141,8 @@ function Reading() {
           role="tabpanel"
           hidden={tab !== "journals"}
           initial={false}
-          animate={tab === "journals" ? { opacity: 1, x: 0 } : { opacity: 0, x: 28 }}
-          transition={{ type: "spring", stiffness: 420, damping: 38 }}
+          animate={tab === "journals" ? { opacity: 1, x: 0 } : { opacity: 0, x: 16 }}
+          transition={{ duration: 0.2, ease: [0.22, 1, 0.36, 1] }}
           className="mt-6"
         >
           <JournalShelf />

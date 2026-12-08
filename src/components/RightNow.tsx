@@ -95,7 +95,7 @@ export function RightNow() {
     };
   }, [partner, load]);
 
-  if (!me || !partner || theirs === undefined) return <div className="h-[132px] animate-pulse rounded-3xl bg-ink/5" />;
+  if (!me || !partner || theirs === undefined) return <div className="h-[150px] animate-pulse rounded-3xl bg-ink/5" />;
 
   // What they have open right now ("paper:<id>" for journals)
   const openId = partnerActivity?.bookId ?? null;
@@ -161,7 +161,7 @@ export function RightNow() {
           />
         </span>
         <div className="min-w-0 flex-1">
-          <p className="font-serif text-[17px] leading-tight font-semibold">{headline}</p>
+          <p className="truncate font-serif text-[17px] leading-tight font-semibold">{headline}</p>
           <p className="mt-0.5 truncate text-xs text-muted">{detail}</p>
         </div>
         {joinHref && (
@@ -182,10 +182,10 @@ export function RightNow() {
             onClick={() => send(kind)}
             disabled={!!sending}
             aria-label={NUDGES[kind].label}
-            className="flex flex-col items-center gap-1 rounded-2xl bg-ink/5 px-1 py-2.5 transition-transform active:scale-95 disabled:opacity-60"
+            className="flex min-w-0 flex-col items-center gap-1 rounded-2xl bg-ink/5 px-1.5 py-2.5 transition-transform active:scale-95 disabled:opacity-60"
           >
             <span className="text-lg leading-none">{NUDGE_SHORT[kind].emoji}</span>
-            <span className="text-[11px] leading-tight font-medium">
+            <span className="max-w-full truncate text-[11px] leading-tight font-medium">
               {sending === kind ? "Sending…" : NUDGE_SHORT[kind].label}
             </span>
           </button>

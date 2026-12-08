@@ -50,7 +50,7 @@ export function ConfirmButton({
           haptic("tap");
         }
       }}
-      className={`${className} transition-colors ${armed ? "!bg-red-600 !text-white" : ""}`}
+      className={`${className} whitespace-nowrap transition-colors ${armed ? "!bg-red-600 !text-white" : ""}`}
     >
       {armed ? confirmLabel : children}
     </button>

@@ -194,9 +194,13 @@ export function BookShelf() {
       />
 
       {books === null ? (
-        <div className="mt-6 grid grid-cols-2 gap-x-4 gap-y-8 sm:grid-cols-3">
-          {[0, 1].map((i) => (
-            <div key={i} className="aspect-[2/3] animate-pulse rounded-xl bg-ink/5" />
+        <div className="mt-5 grid grid-cols-2 gap-x-4 gap-y-8 sm:grid-cols-3">
+          {[0, 1, 2].map((i) => (
+            <div key={i}>
+              <div className="aspect-[2/3] animate-pulse rounded-xl bg-ink/5" />
+              <div className="mt-2.5 h-4 w-3/4 animate-pulse rounded bg-ink/5" />
+              <div className="mt-1.5 h-3 w-1/2 animate-pulse rounded bg-ink/5" />
+            </div>
           ))}
         </div>
       ) : books.length === 0 && !upload?.preview ? (
@@ -219,12 +223,12 @@ export function BookShelf() {
                 </Link>
                 <div className="mt-2.5 flex items-start gap-1">
                   <Link href={`/read?b=${b.id}`} className="min-w-0 flex-1">
-                    <p className="line-clamp-2 font-serif text-[15px] font-semibold leading-snug">{b.title}</p>
+                    <p className="line-clamp-2 font-serif text-[15px] font-semibold leading-snug break-words [overflow-wrap:anywhere]">{b.title}</p>
                     {b.author && <p className="truncate text-xs text-muted">{b.author}</p>}
                   </Link>
                   <button
                     onClick={() => setMenuBook(b)}
-                    className="-mr-1 shrink-0 rounded-full px-1.5 text-lg leading-none text-muted"
+                    className="-mt-1.5 -mr-2 grid size-10 shrink-0 place-items-center rounded-full text-lg leading-none text-muted active:bg-ink/5"
                     aria-label="Book options"
                   >
                     ⋯
@@ -262,12 +266,12 @@ export function BookShelf() {
           <div className="space-y-2">
             <Link
               href={`/book?b=${menuBook.id}`}
-              className="block w-full rounded-2xl bg-ink/5 px-4 py-3.5 text-left font-medium"
+              className="block w-full rounded-2xl bg-ink/5 px-4 py-3.5 text-left font-medium transition-[background-color,transform] duration-150 ease-out hover:bg-ink/8 active:scale-[0.98]"
             >
               Our book
             </Link>
             <button
-              className="w-full rounded-2xl bg-ink/5 px-4 py-3.5 text-left font-medium"
+              className="w-full rounded-2xl bg-ink/5 px-4 py-3.5 text-left font-medium transition-[background-color,transform] duration-150 ease-out hover:bg-ink/8 active:scale-[0.98]"
               onClick={async () => {
                 const b = menuBook;
                 setMenuBook(null);
@@ -278,7 +282,7 @@ export function BookShelf() {
               Read together
             </button>
             <button
-              className="w-full rounded-2xl bg-red-50 px-4 py-3.5 text-left font-medium text-red-700 dark:bg-red-500/15 dark:text-red-300"
+              className="w-full rounded-2xl bg-red-50 px-4 py-3.5 text-left font-medium text-red-700 transition-[background-color,transform] duration-150 ease-out hover:bg-red-100 active:scale-[0.98] dark:bg-red-500/15 dark:text-red-300 dark:hover:bg-red-500/20"
               onClick={() => {
                 setRemoveAsk(menuBook);
                 setMenuBook(null);
@@ -323,7 +327,7 @@ export function BookShelf() {
         }}
         title="Already on your shelf"
       >
-        <p className="mb-4 text-sm text-muted">“{dupAsk?.book.title}”</p>
+        <p className="mb-4 text-sm text-muted break-words [overflow-wrap:anywhere]">“{dupAsk?.book.title}”</p>
         <div className="grid grid-cols-2 gap-2">
           <button
             className="rounded-2xl bg-ink/5 py-3.5 font-medium"
@@ -355,12 +359,15 @@ function UploadingCard({ preview, progress }: { preview: UploadPreview; progress
     <div aria-live="polite">
       <div className="relative overflow-hidden rounded-xl">
         {preview.cover ? (
-          <img src={preview.cover} alt="" className="aspect-[2/3] w-full object-cover opacity-60" />
+          <img src={preview.cover} alt="" width={200} height={300} className="aspect-[2/3] w-full bg-ink/5 object-cover opacity-60" />
         ) : (
           <div className="aspect-[2/3] w-full bg-gradient-to-br from-lemon/60 to-lemon-deep/60" />
         )}
         <div className="absolute inset-x-3 bottom-3 h-1.5 overflow-hidden rounded-full bg-white/70 dark:bg-black/50">
-          <div className="h-full rounded-full bg-lemon-deep transition-[width] duration-200" style={{ width: `${Math.max(4, progress * 100)}%` }} />
+          <div
+            className="h-full w-full origin-left rounded-full bg-lemon-deep transition-transform duration-200 ease-out"
+            style={{ transform: `scaleX(${Math.max(0.04, Math.min(1, progress))})` }}
+          />
         </div>
       </div>
       <p className="mt-2.5 line-clamp-2 font-serif text-[15px] font-semibold leading-snug">{preview.title}</p>
@@ -375,13 +382,15 @@ function Cover({ book, url }: { book: Book; url?: string }) {
       <img
         src={url}
         alt=""
-        className="aspect-[2/3] w-full rounded-xl object-cover ring-1 ring-ink/5"
+        width={200}
+        height={300}
+        className="aspect-[2/3] w-full rounded-xl bg-ink/5 object-cover ring-1 ring-ink/5"
       />
     );
   return (
-    <div className="flex aspect-[2/3] w-full flex-col justify-between rounded-xl bg-gradient-to-br from-lemon to-lemon-deep p-3">
-      <p className="font-serif text-base font-semibold leading-tight text-ink">{book.title}</p>
-      <p className="text-xs text-ink/70">{book.author}</p>
+    <div className="flex aspect-[2/3] w-full flex-col justify-between overflow-hidden rounded-xl bg-gradient-to-br from-lemon to-lemon-deep p-3">
+      <p className="line-clamp-4 font-serif text-base font-semibold leading-tight text-on-lemon break-words [overflow-wrap:anywhere]">{book.title}</p>
+      {book.author && <p className="truncate text-xs text-on-lemon/70">{book.author}</p>}
     </div>
   );
 }
@@ -391,7 +400,7 @@ function EmptyShelf({ onAdd }: { onAdd: () => void }) {
     <div className="mt-10 rounded-3xl border-2 border-dashed border-ink/10 px-6 py-12 text-center">
       <p className="text-4xl">🍋</p>
       <p className="mt-3 font-serif text-lg font-semibold">No books yet</p>
-      <button onClick={onAdd} className="mt-4 rounded-full bg-lemon px-5 py-2.5 font-semibold text-on-lemon">
+      <button onClick={onAdd} className="mt-4 rounded-full bg-lemon px-5 py-2.5 font-semibold text-on-lemon transition-[transform,filter] duration-150 ease-out hover:brightness-[0.97] active:scale-95">
         Add a book
       </button>
     </div>

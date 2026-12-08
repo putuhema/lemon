@@ -280,9 +280,9 @@ export function LemonProvider({ children }: { children: ReactNode }) {
         {toasts.map((t) => (
           <div
             key={t.id}
-            className={`toast-in pointer-events-auto flex max-w-md items-center gap-3 rounded-full py-2 pr-2 pl-4 text-sm text-ink ${glassDense}`}
+            className={`toast-in pointer-events-auto flex max-w-md items-center gap-3 rounded-3xl py-2 pr-2 pl-4 text-sm text-ink ${glassDense}`}
           >
-            <span>{t.text}</span>
+            <span className="min-w-0 line-clamp-2 break-words [overflow-wrap:anywhere]">{t.text}</span>
             {t.action && (
               <button
                 className="shrink-0 rounded-full bg-lemon px-3 py-1.5 font-semibold text-on-lemon"

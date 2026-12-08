@@ -21,9 +21,9 @@ export default function LoginPage() {
   return (
     <main className="flex min-h-dvh flex-col items-center justify-center px-6 pt-safe pb-safe">
       <div className="w-full max-w-sm">
-        <img src="/icons/icon-192.png" alt="" className="mx-auto mb-6 size-24 rounded-[28px]" />
+        <img src="/icons/icon-192.png" alt="" width={96} height={96} className="mx-auto mb-6 size-24 rounded-[28px]" />
         <h1 className="text-center font-serif text-4xl font-semibold tracking-tight">Lemon</h1>
-        <p className="mt-2 text-center text-muted">Reading together, from far away.</p>
+        <p className="mt-2 text-center text-pretty text-muted">Reading together, from far away.</p>
 
         <form onSubmit={signIn} className="mt-10 space-y-3">
           <input
@@ -47,7 +47,7 @@ export default function LoginPage() {
           {error && <p className="text-sm text-red-700 dark:text-red-300">{error}</p>}
           <button
             disabled={busy}
-            className="w-full rounded-2xl bg-lemon py-3.5 font-semibold transition active:scale-[0.98] disabled:opacity-60 text-on-lemon"
+            className="w-full rounded-2xl bg-lemon py-3.5 font-semibold text-on-lemon transition-[transform,opacity] duration-150 ease-out active:scale-[0.98] disabled:opacity-60"
           >
             {busy ? "Opening…" : "Open Lemon"}
           </button>
