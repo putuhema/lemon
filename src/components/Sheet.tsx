@@ -44,7 +44,7 @@ export function Sheet({
               initial={{ opacity: 0 }}
               animate={{ opacity: 1 }}
               exit={{ opacity: 0 }}
-              transition={{ duration: 0.2 }}
+              transition={{ duration: 0.18, ease: [0.22, 1, 0.36, 1] }}
               className={`absolute inset-0 touch-none backdrop-blur-[2px] ${dark ? "bg-black/45" : "bg-cream/70"}`}
               onClick={onClose}
             />
@@ -54,7 +54,7 @@ export function Sheet({
               initial={{ y: "100%" }}
               animate={{ y: 0 }}
               exit={{ y: "110%" }}
-              transition={{ type: "spring", stiffness: 420, damping: 38 }}
+              transition={{ type: "spring", stiffness: 460, damping: 42, mass: 0.9 }}
               drag="y"
               dragListener={false}
               dragControls={drag}

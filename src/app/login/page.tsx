@@ -47,7 +47,7 @@ export default function LoginPage() {
           {error && <p className="text-sm text-red-700 dark:text-red-300">{error}</p>}
           <button
             disabled={busy}
-            className="w-full rounded-2xl bg-lemon py-3.5 font-semibold transition active:scale-[0.98] disabled:opacity-60 text-on-lemon"
+            className="w-full rounded-2xl bg-lemon py-3.5 font-semibold text-on-lemon transition-[transform,opacity] duration-150 ease-out active:scale-[0.98] disabled:opacity-60"
           >
             {busy ? "Opening…" : "Open Lemon"}
           </button>

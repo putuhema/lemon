@@ -134,8 +134,8 @@ export function JournalShelf() {
               </p>
               <div className="mt-3 h-1.5 overflow-hidden rounded-full bg-ink/8">
                 <div
-                  className={`h-full rounded-full bg-lemon-deep transition-[width] duration-200 ${adding.progress ? "" : "animate-pulse"}`}
-                  style={{ width: `${Math.max(adding.progress ? 4 : 30, adding.progress * 100)}%` }}
+                  className={`h-full w-full origin-left rounded-full bg-lemon-deep transition-transform duration-200 ease-out ${adding.progress ? "" : "animate-pulse"}`}
+                  style={{ transform: `scaleX(${Math.max(adding.progress ? 0.04 : 0.3, Math.min(1, adding.progress))})` }}
                 />
               </div>
             </div>

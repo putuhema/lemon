@@ -1040,7 +1040,7 @@ function Reader() {
           width="16"
           height="28"
           aria-hidden
-          className={`pointer-events-none absolute right-6 z-10 transition-opacity duration-300 ${chrome ? "opacity-0" : ""}`}
+          className={`pointer-events-none absolute right-6 z-10 transition-opacity duration-200 motion-reduce:transition-none ${chrome ? "opacity-0" : ""}`}
           style={{ top: "env(safe-area-inset-top)" }}
         >
           <path d="M0 0 H16 V28 L8 21 L0 28 Z" fill={me.color} />
@@ -1051,7 +1051,7 @@ function Reader() {
       {status === "ready" && partnerHere && (
         <button
           onClick={() => setPanel("live")}
-          className={`absolute left-1/2 z-20 flex h-9 max-w-[calc(100vw-24px)] -translate-x-1/2 items-center gap-2 rounded-full pr-3.5 pl-1 text-xs font-medium transition-[translate,opacity] duration-300 ease-out ${g} ${
+          className={`absolute left-1/2 z-20 flex h-9 max-w-[calc(100vw-24px)] -translate-x-1/2 items-center gap-2 rounded-full pr-3.5 pl-1 text-xs font-medium transition-[translate,opacity] duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none ${g} ${
             chrome ? "pointer-events-none -translate-y-3 opacity-0" : ""
           }`}
           style={{
@@ -1077,7 +1077,7 @@ function Reader() {
         <>
           <header
             inert={!chrome}
-            className={`pointer-events-none absolute inset-x-0 top-0 z-20 px-safe pt-[calc(env(safe-area-inset-top)+8px)] transition-[translate,opacity] duration-300 ease-out ${
+            className={`pointer-events-none absolute inset-x-0 top-0 z-20 px-safe pt-[calc(env(safe-area-inset-top)+8px)] transition-[translate,opacity] duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none ${
               chrome ? "" : "-translate-y-[120%] opacity-0"
             }`}
           >
@@ -1149,7 +1149,7 @@ function Reader() {
 
           <div
             inert={!chrome}
-            className={`pointer-events-none absolute inset-x-0 bottom-0 z-20 flex justify-center px-safe pb-[calc(env(safe-area-inset-bottom)+12px)] transition-[translate,opacity] duration-300 ease-out ${
+            className={`pointer-events-none absolute inset-x-0 bottom-0 z-20 flex justify-center px-safe pb-[calc(env(safe-area-inset-bottom)+12px)] transition-[translate,opacity] duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none ${
               chrome ? "" : "translate-y-[120%] opacity-0"
             }`}
           >

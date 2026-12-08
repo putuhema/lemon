@@ -336,7 +336,10 @@ function UploadingCard({ preview, progress }: { preview: UploadPreview; progress
           <div className="aspect-[2/3] w-full bg-gradient-to-br from-lemon/60 to-lemon-deep/60" />
         )}
         <div className="absolute inset-x-3 bottom-3 h-1.5 overflow-hidden rounded-full bg-white/70 dark:bg-black/50">
-          <div className="h-full rounded-full bg-lemon-deep transition-[width] duration-200" style={{ width: `${Math.max(4, progress * 100)}%` }} />
+          <div
+            className="h-full w-full origin-left rounded-full bg-lemon-deep transition-transform duration-200 ease-out"
+            style={{ transform: `scaleX(${Math.max(0.04, Math.min(1, progress))})` }}
+          />
         </div>
       </div>
       <p className="mt-2.5 line-clamp-2 font-serif text-[15px] font-semibold leading-snug">{preview.title}</p>
