@@ -459,14 +459,14 @@ function PaperReader({ id, join, noteId }: { id: string; join: boolean; noteId: 
           <div className="mt-1.5 grid grid-cols-3 gap-1.5 text-sm font-semibold">
             <button
               onClick={() => createNote({})}
-              className="flex h-11 items-center justify-center gap-1.5 rounded-full"
+              className="flex h-11 items-center justify-center gap-1.5 rounded-full transition-transform duration-150 ease-out active:scale-[0.97]"
               style={{ background: me.color + "55" }}
             >
               <HighlighterIcon className="size-4" /> Highlight
             </button>
             <button
               onClick={() => setComposer(true)}
-              className="flex h-11 items-center justify-center gap-1.5 rounded-full bg-lemon text-on-lemon"
+              className="flex h-11 items-center justify-center gap-1.5 rounded-full bg-lemon text-on-lemon transition-[transform,filter] duration-150 ease-out hover:brightness-[0.97] active:scale-[0.97]"
             >
               <PenLineIcon className="size-4" /> Note
             </button>
@@ -477,7 +477,7 @@ function PaperReader({ id, join, noteId }: { id: string; join: boolean; noteId: 
                 setSelection(null);
                 toast("Copied");
               }}
-              className="flex h-11 items-center justify-center gap-1.5 rounded-full bg-ink/10"
+              className="flex h-11 items-center justify-center gap-1.5 rounded-full bg-ink/10 transition-[background-color,transform] duration-150 ease-out hover:bg-ink/15 active:scale-[0.97]"
             >
               <CopyIcon className="size-4" /> Copy
             </button>

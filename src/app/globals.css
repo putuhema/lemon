@@ -79,6 +79,18 @@ select {
   font-size: 16px; /* stops iPhone from zooming into inputs */
 }
 
+:focus-visible {
+  outline: 2px solid var(--color-lemon-deep);
+  outline-offset: 2px;
+}
+
+input:focus-visible,
+textarea:focus-visible,
+select:focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 3px rgb(224 173 0 / 0.25);
+}
+
 .pt-safe {
   padding-top: max(env(safe-area-inset-top), 12px);
 }

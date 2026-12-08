@@ -79,7 +79,7 @@ function OurBook() {
         <h1 className="mr-auto font-serif text-lg font-semibold">Our book</h1>
         <Link
           href={`/read?b=${book.id}`}
-          className="flex h-9 items-center gap-1.5 rounded-full bg-lemon px-3.5 text-sm font-semibold text-on-lemon"
+          className="flex h-9 items-center gap-1.5 rounded-full bg-lemon px-3.5 text-sm font-semibold text-on-lemon transition-[transform,filter] duration-150 ease-out hover:brightness-[0.97] active:scale-95"
         >
           <BookOpenTextIcon className="size-4" /> Read
         </Link>
@@ -103,7 +103,7 @@ function OurBook() {
           <BotHead color={me.color} size={56} mood={bothDone ? "happy" : "reading"} bob={bothDone} label={me.name} />
           <BotHead color={partner.color} size={56} mood={bothDone ? "love" : "reading"} bob={bothDone} label={partner.name} />
         </div>
-        <h2 className="mt-3 max-w-full font-serif text-2xl font-semibold leading-tight break-words [overflow-wrap:anywhere]">{book.title}</h2>
+        <h2 className="mt-3 max-w-full font-serif text-2xl font-semibold leading-tight text-balance break-words [overflow-wrap:anywhere]">{book.title}</h2>
         {book.author && <p className="max-w-full truncate text-sm text-muted">{book.author}</p>}
         <p className="mt-3 rounded-full bg-paper px-4 py-1.5 text-sm ring-1 ring-ink/5">
           {bothDone ? `Finished together · ${day(finishedOn!)} · ${days} ${days === 1 ? "day" : "days"}` : `Started ${day(book.created_at)}`}
@@ -154,7 +154,7 @@ function OurBook() {
               <Link
                 key={a.id}
                 href={`/read?b=${book.id}`}
-                className="block rounded-3xl bg-paper p-4 ring-1 ring-ink/5"
+                className="block rounded-3xl bg-paper p-4 ring-1 ring-ink/5 transition-transform duration-150 ease-out active:scale-[0.98]"
               >
                 <p className="line-clamp-5 border-l-4 pl-3 font-serif text-[15px] italic leading-relaxed break-words [overflow-wrap:anywhere]" style={{ borderColor: colorOf(a.reader_id) }}>
                   “{a.quote}”

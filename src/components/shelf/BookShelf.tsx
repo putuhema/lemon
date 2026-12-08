@@ -238,12 +238,12 @@ export function BookShelf() {
           <div className="space-y-2">
             <Link
               href={`/book?b=${menuBook.id}`}
-              className="block w-full rounded-2xl bg-ink/5 px-4 py-3.5 text-left font-medium"
+              className="block w-full rounded-2xl bg-ink/5 px-4 py-3.5 text-left font-medium transition-[background-color,transform] duration-150 ease-out hover:bg-ink/8 active:scale-[0.98]"
             >
               Our book
             </Link>
             <button
-              className="w-full rounded-2xl bg-ink/5 px-4 py-3.5 text-left font-medium"
+              className="w-full rounded-2xl bg-ink/5 px-4 py-3.5 text-left font-medium transition-[background-color,transform] duration-150 ease-out hover:bg-ink/8 active:scale-[0.98]"
               onClick={async () => {
                 const b = menuBook;
                 setMenuBook(null);
@@ -254,7 +254,7 @@ export function BookShelf() {
               Read together
             </button>
             <button
-              className="w-full rounded-2xl bg-red-50 px-4 py-3.5 text-left font-medium text-red-700 dark:bg-red-500/15 dark:text-red-300"
+              className="w-full rounded-2xl bg-red-50 px-4 py-3.5 text-left font-medium text-red-700 transition-[background-color,transform] duration-150 ease-out hover:bg-red-100 active:scale-[0.98] dark:bg-red-500/15 dark:text-red-300 dark:hover:bg-red-500/20"
               onClick={() => {
                 setRemoveAsk(menuBook);
                 setMenuBook(null);
@@ -372,7 +372,7 @@ function EmptyShelf({ onAdd }: { onAdd: () => void }) {
     <div className="mt-10 rounded-3xl border-2 border-dashed border-ink/10 px-6 py-12 text-center">
       <p className="text-4xl">🍋</p>
       <p className="mt-3 font-serif text-lg font-semibold">No books yet</p>
-      <button onClick={onAdd} className="mt-4 rounded-full bg-lemon px-5 py-2.5 font-semibold text-on-lemon">
+      <button onClick={onAdd} className="mt-4 rounded-full bg-lemon px-5 py-2.5 font-semibold text-on-lemon transition-[transform,filter] duration-150 ease-out hover:brightness-[0.97] active:scale-95">
         Add a book
       </button>
     </div>

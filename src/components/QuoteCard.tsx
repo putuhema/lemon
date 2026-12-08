@@ -256,14 +256,14 @@ export function QuoteCard({
         <button
           disabled={!file}
           onClick={save}
-          className="flex items-center justify-center gap-2 rounded-2xl bg-ink/5 py-3.5 font-medium disabled:opacity-50"
+          className="flex items-center justify-center gap-2 rounded-2xl bg-ink/5 py-3.5 font-medium transition-[background-color,transform,opacity] duration-150 ease-out hover:bg-ink/8 active:scale-[0.98] disabled:opacity-50"
         >
           <DownloadIcon className="size-4" /> Save
         </button>
         <button
           disabled={!file}
           onClick={share}
-          className="flex items-center justify-center gap-2 rounded-2xl bg-lemon py-3.5 font-semibold disabled:opacity-50 text-on-lemon"
+          className="flex items-center justify-center gap-2 rounded-2xl bg-lemon py-3.5 font-semibold text-on-lemon transition-[transform,filter,opacity] duration-150 ease-out hover:brightness-[0.97] active:scale-[0.98] disabled:opacity-50"
         >
           <Share2Icon className="size-4" /> Share
         </button>

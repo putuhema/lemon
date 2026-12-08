@@ -54,7 +54,7 @@ export function NoteComposer({
           <button
             key={e}
             onClick={() => setEmoji(emoji === e ? undefined : e)}
-            className={`grid size-10 place-items-center rounded-full text-xl ${emoji === e ? "bg-lemon/50" : ""}`}
+            className={`grid size-10 place-items-center rounded-full text-xl transition-[transform,background-color] duration-150 ease-out active:scale-90 ${emoji === e ? "bg-lemon/50" : "hover:bg-ink/5"}`}
           >
             {e}
           </button>
@@ -67,7 +67,7 @@ export function NoteComposer({
           setText("");
           setEmoji(undefined);
         }}
-        className="mt-4 w-full rounded-2xl bg-lemon py-3.5 font-semibold disabled:opacity-50 text-on-lemon"
+        className="mt-4 w-full rounded-2xl bg-lemon py-3.5 font-semibold text-on-lemon transition-[transform,filter,opacity] duration-150 ease-out hover:brightness-[0.97] active:scale-[0.98] disabled:opacity-50"
       >
         Save note
       </button>
@@ -113,7 +113,7 @@ export function AnnotationThread<T extends NoteLike>({
       </p>
       <button
         onClick={() => onCard(first)}
-        className="mt-3 flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-medium"
+        className="mt-3 flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-medium transition-transform duration-150 ease-out active:scale-95"
         style={{ background: "rgba(127,127,127,.12)" }}
       >
         <ImageIcon className="size-3.5" /> Quote card
@@ -262,7 +262,7 @@ export function AnnotationThread<T extends NoteLike>({
         />
         <button
           disabled={!text.trim()}
-          className="shrink-0 rounded-full bg-lemon px-4 font-semibold text-on-lemon disabled:opacity-50"
+          className="shrink-0 rounded-full bg-lemon px-4 font-semibold text-on-lemon transition-[transform,filter,opacity] duration-150 ease-out hover:brightness-[0.97] active:scale-95 disabled:opacity-50"
         >
           Send
         </button>

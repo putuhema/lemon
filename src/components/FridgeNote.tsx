@@ -159,7 +159,7 @@ export function FridgeNote() {
           </p>
           <button
             disabled={!draft.trim()}
-            className="mt-2 w-full rounded-2xl bg-lemon py-3.5 font-semibold text-on-lemon disabled:opacity-50"
+            className="mt-2 w-full rounded-2xl bg-lemon py-3.5 font-semibold text-on-lemon transition-[transform,filter,opacity] duration-150 ease-out hover:brightness-[0.97] active:scale-[0.98] disabled:opacity-50"
           >
             {note ? "Replace the note" : "Put it up"}
           </button>
@@ -167,7 +167,7 @@ export function FridgeNote() {
             <button
               type="button"
               onClick={takeDown}
-              className="mt-2 w-full rounded-2xl bg-ink/5 py-3.5 font-medium"
+              className="mt-2 w-full rounded-2xl bg-ink/5 py-3.5 font-medium transition-[background-color,transform] duration-150 ease-out hover:bg-ink/8 active:scale-[0.98]"
             >
               Take it down
             </button>

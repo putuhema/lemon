@@ -1311,14 +1311,14 @@ function Reader() {
           <div className="mt-1.5 grid grid-cols-3 gap-1.5 text-sm font-semibold">
             <button
               onClick={() => createAnnotation({})}
-              className="flex h-11 items-center justify-center gap-1.5 rounded-full"
+              className="flex h-11 items-center justify-center gap-1.5 rounded-full transition-transform duration-150 ease-out active:scale-[0.97]"
               style={{ background: me.color + "55" }}
             >
               <HighlighterIcon className="size-4" /> Highlight
             </button>
             <button
               onClick={() => setComposer(true)}
-              className="flex h-11 items-center justify-center gap-1.5 rounded-full bg-lemon text-on-lemon"
+              className="flex h-11 items-center justify-center gap-1.5 rounded-full bg-lemon text-on-lemon transition-[transform,filter] duration-150 ease-out hover:brightness-[0.97] active:scale-[0.97]"
             >
               <PenLineIcon className="size-4" /> Note
             </button>
@@ -1329,7 +1329,7 @@ function Reader() {
                 setSelection(null);
                 toast("Copied");
               }}
-              className="flex h-11 items-center justify-center gap-1.5 rounded-full"
+              className="flex h-11 items-center justify-center gap-1.5 rounded-full transition-transform duration-150 ease-out active:scale-[0.97]"
               style={{ background: "rgba(127,127,127,.14)" }}
             >
               <CopyIcon className="size-4" /> Copy
@@ -1478,7 +1478,7 @@ function Reader() {
             <button
               key={key}
               onClick={() => setTocTab(key)}
-              className={`rounded-full py-2 transition-colors ${tocTab === key ? "bg-paper text-ink" : "opacity-60"}`}
+              className={`rounded-full py-2 transition-[color,background-color] duration-150 ${tocTab === key ? "bg-paper text-ink ring-1 ring-ink/5" : "opacity-60 hover:opacity-85"}`}
             >
               {label}
             </button>
