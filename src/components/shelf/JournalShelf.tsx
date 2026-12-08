@@ -1,10 +1,11 @@
 "use client";
 
 import Link from "next/link";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ExternalLinkIcon, FileTextIcon, LinkIcon, NewspaperIcon, UploadIcon } from "lucide-react";
 import { useLemon } from "@/lib/lemon";
 import { supabase } from "@/lib/supabase";
+import { indexReaderProgress } from "@/lib/collections";
 import type { Paper, PaperProgress } from "@/lib/types";
 import { addPaperFromLink, deletePaper, PAPER_COLUMNS, uploadPaper } from "@/lib/papers";
 import { useOffline } from "@/lib/offline";
@@ -101,10 +102,15 @@ export function JournalShelf() {
     [toast, added],
   );
 
+  const { mine: myProgressMap, theirs: partnerProgressMap } = useMemo(
+    () => (me ? indexReaderProgress(progress, (p) => p.paper_id, me.id, partner?.id) : { mine: new Map<string, PaperProgress>(), theirs: new Map<string, PaperProgress>() }),
+    [progress, me, partner?.id],
+  );
+
   if (!me) return null;
 
   const prog = (paperId: string, readerId?: string) =>
-    progress.find((p) => p.paper_id === paperId && p.reader_id === readerId);
+    readerId === me.id ? myProgressMap.get(paperId) : readerId ? partnerProgressMap.get(paperId) : undefined;
 
   return (
     <>

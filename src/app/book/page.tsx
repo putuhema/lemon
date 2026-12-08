@@ -8,6 +8,7 @@ import { useLemon } from "@/lib/lemon";
 import { supabase, BUCKET } from "@/lib/supabase";
 import type { Annotation, Book, Progress, Reply } from "@/lib/types";
 import { pct } from "@/lib/format";
+import { countBy } from "@/lib/collections";
 import { TopBar } from "@/components/Floating";
 import { BotHead } from "@/components/BotHead";
 
@@ -39,12 +40,15 @@ function OurBook() {
       ]);
       if (!b.data) return;
       const anns = (a.data ?? []) as Annotation[];
-      const r = anns.length
-        ? await supabase.from("replies").select("*").in("annotation_id", anns.map((x) => x.id))
-        : { data: [] };
-      const cover = b.data.cover_path
-        ? (await supabase.storage.from(BUCKET).createSignedUrl(b.data.cover_path, 3600)).data?.signedUrl
-        : undefined;
+      const [r, coverRes] = await Promise.all([
+        anns.length
+          ? supabase.from("replies").select("*").in("annotation_id", anns.map((x) => x.id))
+          : Promise.resolve({ data: [] as Reply[] }),
+        b.data.cover_path
+          ? supabase.storage.from(BUCKET).createSignedUrl(b.data.cover_path, 3600)
+          : Promise.resolve({ data: null as { signedUrl?: string } | null }),
+      ]);
+      const cover = coverRes.data?.signedUrl;
       setData({ book: b.data as Book, cover, progress: (p.data ?? []) as Progress[], anns, replies: (r.data ?? []) as Reply[] });
     })();
   }, [id, me]);
@@ -57,7 +61,15 @@ function OurBook() {
   // No spoilers: their notes only count up to where you've read.
   const seen = Math.max(mine?.max_fraction ?? 0, mine?.fraction ?? 0) + 0.003;
   const anns = data.anns.filter((a) => a.reader_id === me.id || a.fraction <= seen);
-  const replyCount = (annId: string) => replies.filter((r) => r.annotation_id === annId).length;
+  const replyCountByAnnId = countBy(replies, (r) => r.annotation_id);
+  const replyCount = (annId: string) => replyCountByAnnId.get(annId) ?? 0;
+  let visibleReplyTotal = 0;
+  let notesCount = 0;
+  for (let i = 0; i < anns.length; i++) {
+    const a = anns[i];
+    if (a.note) notesCount++;
+    visibleReplyTotal += replyCount(a.id);
+  }
   const bothDone = !!(mine?.finished_at && theirs?.finished_at);
   const finishedOn = bothDone ? [mine!.finished_at!, theirs!.finished_at!].sort().at(-1)! : null;
   const days = finishedOn
@@ -129,9 +141,9 @@ function OurBook() {
 
       <section className="mt-3 grid grid-cols-3 gap-2 text-center">
         {[
-          ["Notes", anns.filter((a) => a.note).length],
+          ["Notes", notesCount],
           ["Highlights", anns.length],
-          ["Replies", replies.filter((r) => anns.some((a) => a.id === r.annotation_id)).length],
+          ["Replies", visibleReplyTotal],
         ].map(([label, n]) => (
           <div key={label} className="rounded-2xl bg-paper py-3 ring-1 ring-ink/5">
             <p className="font-serif text-2xl font-semibold tabular-nums">{n}</p>

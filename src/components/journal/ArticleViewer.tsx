@@ -3,6 +3,7 @@
 import { forwardRef, useCallback, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef } from "react";
 import { ExternalLinkIcon } from "lucide-react";
 import type { PaperNote } from "@/lib/types";
+import { selectionOffsetsFromTextNodes, wrapRangesIndexed } from "@/lib/articleHighlights";
 import type { PaperViewerHandle, PaperViewerProps } from "./types";
 
 type Props = PaperViewerProps & {
@@ -27,12 +28,13 @@ function textNodes(root: HTMLElement): Text[] {
   return out;
 }
 
-function offsetOf(root: HTMLElement, node: Node, offset: number): number {
+function offsetOf(root: HTMLElement, nodes: readonly Text[], node: Node, offset: number): number {
   const upTo = document.createRange();
   upTo.setStart(root, 0);
   upTo.setEnd(node, offset);
   let total = 0;
-  for (const t of textNodes(root)) {
+  for (let i = 0; i < nodes.length; i++) {
+    const t = nodes[i];
     if (!upTo.intersectsNode(t)) continue;
     total += t === upTo.endContainer ? upTo.endOffset : t === upTo.startContainer ? 0 : t.length;
     if (t === upTo.endContainer) break;
@@ -40,37 +42,11 @@ function offsetOf(root: HTMLElement, node: Node, offset: number): number {
   return total;
 }
 
-function textOf(root: HTMLElement) {
-  return textNodes(root)
-    .map((t) => t.data)
-    .join("");
-}
-
-/** Wraps [start, end) in elements made by `make`, one per text node it crosses. */
-function wrapRange(root: HTMLElement, start: number, end: number, make: () => HTMLElement): HTMLElement[] {
-  const wrapped: HTMLElement[] = [];
-  let pos = 0;
-  for (const node of textNodes(root)) {
-    const from = pos;
-    const to = pos + node.length;
-    pos = to;
-    if (to <= start || from >= end) continue;
-    const a = Math.max(start, from) - from;
-    const b = Math.min(end, to) - from;
-    let target = node;
-    if (b < target.length) target.splitText(b);
-    if (a > 0) target = target.splitText(a);
-    const el = make();
-    target.parentNode!.insertBefore(el, target);
-    el.appendChild(target);
-    wrapped.push(el);
-  }
-  return wrapped;
-}
-
 /** Removes the highlights a previous pass added. */
 function undecorate(root: HTMLElement) {
-  root.querySelectorAll("mark[data-note]").forEach((el) => {
+  const marks = root.querySelectorAll("mark[data-note]");
+  if (marks.length === 0) return;
+  marks.forEach((el) => {
     const parent = el.parentNode!;
     while (el.firstChild) parent.insertBefore(el.firstChild, el);
     parent.removeChild(el);
@@ -235,23 +211,40 @@ export const ArticleViewer = forwardRef<PaperViewerHandle, Props>(function Artic
     area.scrollTop = ratio * (area.scrollHeight - area.clientHeight);
   }, [zoom]);
 
-  // Draw the highlights into the article text
+  // Draw the highlights into the article text in a single DOM tree pass
   useLayoutEffect(() => {
     const root = contentRef.current;
     if (!root) return;
     undecorate(root);
-    for (const n of notes) {
+    const ranges: {
+      start: number;
+      end: number;
+      make: () => HTMLElement;
+      onWrapped: (parts: HTMLElement[]) => void;
+    }[] = [];
+    for (let i = 0; i < notes.length; i++) {
+      const n = notes[i];
       if (n.start_offset == null || n.end_offset == null) continue;
-      const parts = wrapRange(root, n.start_offset, n.end_offset, () => {
-        const el = document.createElement("mark");
-        el.dataset.note = n.id;
-        el.className = "paper-hl";
-        el.style.setProperty("--hl", `${colorOf(n.reader_id)}59`);
-        return el;
+      const hlColor = `${colorOf(n.reader_id)}59`;
+      const badge = n.note || n.emoji ? (n.emoji ?? "💬") : undefined;
+      ranges.push({
+        start: n.start_offset,
+        end: n.end_offset,
+        make: () => {
+          const el = document.createElement("mark");
+          el.dataset.note = n.id;
+          el.className = "paper-hl";
+          el.style.setProperty("--hl", hlColor);
+          return el;
+        },
+        onWrapped: (parts) => {
+          const last = parts.at(-1);
+          if (last && badge) last.dataset.badge = badge;
+        },
       });
-      // A note or a reaction shows as a little badge (drawn with CSS, so it isn't part of the text)
-      const last = parts.at(-1);
-      if (last && (n.note || n.emoji)) last.dataset.badge = n.emoji ?? "💬";
+    }
+    if (ranges.length > 0) {
+      wrapRangesIndexed(textNodes(root), ranges);
     }
   }, [body, notes, colorOf]);
 
@@ -277,12 +270,29 @@ export const ArticleViewer = forwardRef<PaperViewerHandle, Props>(function Artic
       if (!root || !selection || selection.isCollapsed || selection.rangeCount === 0) return cb.current.onSelect(null);
       const range = selection.getRangeAt(0);
       if (!root.contains(range.startContainer) || !root.contains(range.endContainer)) return cb.current.onSelect(null);
-      const text = textOf(root);
-      const start = offsetOf(root, range.startContainer, range.startOffset);
-      const end = offsetOf(root, range.endContainer, range.endOffset);
-      const quote = text.slice(start, end).replace(/\s+/g, " ").trim();
+      const nodes = textNodes(root);
+      let start: number;
+      let end: number;
+      let totalLength: number;
+      let quote: string;
+      if (range.startContainer.nodeType === Node.TEXT_NODE && range.endContainer.nodeType === Node.TEXT_NODE) {
+        ({ start, end, totalLength, quote } = selectionOffsetsFromTextNodes(
+          nodes,
+          range.startContainer,
+          range.startOffset,
+          range.endContainer,
+          range.endOffset,
+          (a, b) => (a as Node).contains(b as Node),
+        ));
+      } else {
+        start = offsetOf(root, nodes, range.startContainer, range.startOffset);
+        end = offsetOf(root, nodes, range.endContainer, range.endOffset);
+        const text = nodes.map((t) => t.data).join("");
+        totalLength = text.length;
+        quote = text.slice(start, end).replace(/\s+/g, " ").trim();
+      }
       if (end - start < 2 || quote.length < 2) return cb.current.onSelect(null);
-      const length = Math.max(1, text.length);
+      const length = Math.max(1, totalLength);
       cb.current.onSelect({
         quote: quote.slice(0, 2000),
         range: { start, end: Math.min(end, start + 5000) },

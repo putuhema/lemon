@@ -1,10 +1,13 @@
 "use client";
 
-import { forwardRef, useCallback, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { forwardRef, memo, useCallback, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { PDFDocumentLoadingTask, PDFDocumentProxy, RenderTask } from "pdfjs-dist";
 import { loadPdfjs } from "@/lib/papers";
+import { groupBy } from "@/lib/collections";
 import type { PaperNote, Rect } from "@/lib/types";
 import type { PaperSelection, PaperViewerHandle, PaperViewerProps } from "./types";
+
+const EMPTY_NOTES: PaperNote[] = [];
 
 /** Widest a page gets at 1×, so desktop pages stay a readable size. */
 const MAX_FIT_WIDTH = 880;
@@ -214,15 +217,24 @@ export const PdfViewer = forwardRef<PaperViewerHandle, Props>(function PdfViewer
       if (!els.length) return;
       const box = area!.getBoundingClientRect();
       const line = box.top + area!.clientHeight * 0.35;
+      // Binary search over vertically ordered pages: O(log P) layout reads instead of O(P)
+      let lo = 0;
+      let hi = els.length - 1;
       let page = 1;
-      for (const el of els) {
+      while (lo <= hi) {
+        const mid = (lo + hi) >>> 1;
+        const el = els[mid];
         const r = el.getBoundingClientRect();
         if (r.top <= line && r.bottom > line) {
           page = Number(el.dataset.page);
           break;
         }
-        if (r.top > line) break;
-        page = Number(el.dataset.page);
+        if (r.top > line) {
+          hi = mid - 1;
+        } else {
+          page = Number(el.dataset.page);
+          lo = mid + 1;
+        }
       }
       const max = area!.scrollHeight - area!.clientHeight;
       const fraction = max > 0 ? Math.min(1, Math.max(0, area!.scrollTop / max)) : 1;
@@ -322,11 +334,7 @@ export const PdfViewer = forwardRef<PaperViewerHandle, Props>(function PdfViewer
     };
   }, [doc]);
 
-  const notesByPage = useMemo(() => {
-    const map = new Map<number, PaperNote[]>();
-    for (const n of notes) if (n.page) map.set(n.page, [...(map.get(n.page) ?? []), n]);
-    return map;
-  }, [notes]);
+  const notesByPage = useMemo(() => groupBy(notes, (n) => n.page), [notes]);
 
   const pageWidth = Math.floor(Math.min(width, MAX_FIT_WIDTH) * zoom);
 
@@ -358,7 +366,7 @@ export const PdfViewer = forwardRef<PaperViewerHandle, Props>(function PdfViewer
               number={n}
               width={pageWidth}
               aspect={aspect}
-              notes={notesByPage.get(n) ?? []}
+              notes={notesByPage.get(n) ?? EMPTY_NOTES}
               colorOf={colorOf}
               partner={partner && partner.page === n ? partner : null}
               root={scrollEl}
@@ -370,7 +378,7 @@ export const PdfViewer = forwardRef<PaperViewerHandle, Props>(function PdfViewer
   );
 });
 
-function PdfPage({
+const PdfPage = memo(function PdfPage({
   doc,
   number,
   width,
@@ -553,4 +561,4 @@ function PdfPage({
       <span className="pointer-events-none absolute right-2 bottom-1.5 z-[3] text-[10px] text-[#8a8170]">{number}</span>
     </div>
   );
-}
+});

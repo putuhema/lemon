@@ -1,14 +1,66 @@
 import { supabase, BUCKET } from "./supabase";
 
 const CACHE = "lemon-books-v1";
-const key = (bookId: string) => `/__lemon_book/${bookId}`;
+const PREFIX = "/__lemon_book/";
+const key = (bookId: string) => `${PREFIX}${bookId}`;
+
+let cachePromise: Promise<Cache> | null = null;
+function openCache(): Promise<Cache> {
+  if (!cachePromise) {
+    cachePromise = caches.open(CACHE).catch((err) => {
+      cachePromise = null;
+      throw err;
+    });
+  }
+  return cachePromise;
+}
+
+/** Small in-memory LRU of recently opened books so re-opening is instant without Cache API I/O. */
+const memBooks = new Map<string, Blob>();
+const MAX_MEM_BOOKS = 3;
+function rememberBlob(bookId: string, blob: Blob) {
+  if (memBooks.has(bookId)) memBooks.delete(bookId);
+  else if (memBooks.size >= MAX_MEM_BOOKS) {
+    const oldest = memBooks.keys().next().value;
+    if (oldest !== undefined) memBooks.delete(oldest);
+  }
+  memBooks.set(bookId, blob);
+}
+
+/** Deduplicate concurrent downloads of the same book (e.g. background prefetch + user open). */
+const inflight = new Map<string, Promise<Blob>>();
+
+async function downloadAndCache(bookId: string, path: string): Promise<Blob> {
+  const existing = inflight.get(bookId);
+  if (existing) return existing;
+  const p = (async () => {
+    const { data, error } = await supabase.storage.from(BUCKET).download(path);
+    if (error || !data) throw error ?? new Error("Could not download the book");
+    rememberBlob(bookId, data);
+    if (typeof window !== "undefined" && "caches" in window) {
+      openCache()
+        .then((c) => c.put(key(bookId), new Response(data)))
+        .catch(() => {});
+    }
+    return data;
+  })().finally(() => {
+    inflight.delete(bookId);
+  });
+  inflight.set(bookId, p);
+  return p;
+}
 
 /** The book saved on this phone, or null. Needs only the id, so it can start before the book's details arrive. */
 export async function cachedBookFile(bookId: string): Promise<Blob | null> {
-  if (!("caches" in window)) return null;
+  const mem = memBooks.get(bookId);
+  if (mem) return mem;
+  if (typeof window === "undefined" || !("caches" in window)) return null;
   try {
-    const hit = await (await caches.open(CACHE)).match(key(bookId));
-    return hit ? await hit.blob() : null;
+    const hit = await (await openCache()).match(key(bookId));
+    if (!hit) return null;
+    const blob = await hit.blob();
+    rememberBlob(bookId, blob);
+    return blob;
   } catch {
     return null; // cache unavailable
   }
@@ -23,21 +75,15 @@ export async function loadBookFile(
   const name = path.split("/").pop() ?? "book.epub";
   const hit = await cached;
   if (hit) return new File([hit], name);
-  const { data, error } = await supabase.storage.from(BUCKET).download(path);
-  if (error || !data) throw error ?? new Error("Could not download the book");
-  if ("caches" in window) {
-    caches
-      .open(CACHE)
-      .then((c) => c.put(key(bookId), new Response(data)))
-      .catch(() => {});
-  }
+  const data = await downloadAndCache(bookId, path);
   return new File([data], name);
 }
 
 export async function forgetBookFile(bookId: string) {
-  if (!("caches" in window)) return;
+  memBooks.delete(bookId);
+  if (typeof window === "undefined" || !("caches" in window)) return;
   try {
-    await (await caches.open(CACHE)).delete(key(bookId));
+    await (await openCache()).delete(key(bookId));
   } catch {
     // cache unavailable
   }
@@ -45,10 +91,16 @@ export async function forgetBookFile(bookId: string) {
 
 /** Which books are saved on this phone (they open without internet). */
 export async function downloadedBookIds(): Promise<Set<string>> {
-  if (!("caches" in window)) return new Set();
+  if (typeof window === "undefined" || !("caches" in window)) return new Set();
   try {
-    const keys = await (await caches.open(CACHE)).keys();
-    return new Set(keys.map((k) => new URL(k.url).pathname.replace("/__lemon_book/", "")));
+    const keys = await (await openCache()).keys();
+    const ids = new Set<string>();
+    for (let i = 0; i < keys.length; i++) {
+      const url = keys[i].url;
+      const idx = url.indexOf(PREFIX);
+      if (idx !== -1) ids.add(url.slice(idx + PREFIX.length));
+    }
+    return ids;
   } catch {
     return new Set();
   }
@@ -56,12 +108,11 @@ export async function downloadedBookIds(): Promise<Set<string>> {
 
 /** Save a book on this phone in the background, if it isn't already. */
 export async function ensureDownloaded(bookId: string, path: string) {
-  if (!("caches" in window)) return;
+  if (typeof window === "undefined" || !("caches" in window)) return;
   try {
-    const cache = await caches.open(CACHE);
+    const cache = await openCache();
     if (await cache.match(key(bookId))) return;
-    const { data } = await supabase.storage.from(BUCKET).download(path);
-    if (data) await cache.put(key(bookId), new Response(data));
+    await downloadAndCache(bookId, path).catch(() => {});
   } catch {
     // cache unavailable
   }

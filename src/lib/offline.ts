@@ -43,29 +43,40 @@ type ProgressRow = {
 };
 type Outbox = { progress: Record<string, ProgressRow>; pages: Record<string, number> };
 
+let cachedOutbox: Outbox | null = null;
+let cachedRaw: string | null | undefined = undefined;
+
 function read(): Outbox {
   try {
-    const raw = JSON.parse(localStorage.getItem(KEY) ?? "{}");
+    const raw = localStorage.getItem(KEY);
+    if (cachedOutbox && raw === cachedRaw) return cachedOutbox;
+    const parsed = raw ? JSON.parse(raw) : {};
     const progress =
-      raw && typeof raw.progress === "object" && raw.progress !== null && !Array.isArray(raw.progress)
-        ? (raw.progress as Record<string, ProgressRow>)
+      parsed && typeof parsed.progress === "object" && parsed.progress !== null && !Array.isArray(parsed.progress)
+        ? (parsed.progress as Record<string, ProgressRow>)
         : {};
     const pages =
-      raw && typeof raw.pages === "object" && raw.pages !== null && !Array.isArray(raw.pages)
-        ? (raw.pages as Record<string, number>)
+      parsed && typeof parsed.pages === "object" && parsed.pages !== null && !Array.isArray(parsed.pages)
+        ? (parsed.pages as Record<string, number>)
         : {};
-    return { progress, pages };
+    cachedRaw = raw;
+    cachedOutbox = { progress, pages };
   } catch {
-    return { progress: {}, pages: {} };
+    cachedRaw = undefined;
+    cachedOutbox = { progress: {}, pages: {} };
   }
+  return cachedOutbox;
 }
-const write = (o: Outbox) => {
+function write(o: Outbox) {
+  cachedOutbox = o;
   try {
-    localStorage.setItem(KEY, JSON.stringify(o));
+    const s = JSON.stringify(o);
+    cachedRaw = s;
+    localStorage.setItem(KEY, s);
   } catch {
     // storage unavailable or quota exceeded
   }
-};
+}
 
 /** Save your place, or keep it for later if there's no connection. */
 export async function saveProgress(row: ProgressRow) {
@@ -106,30 +117,52 @@ let flushing = false;
 /** Send everything that was saved while offline. */
 export async function flushOutbox() {
   if (flushing || isOffline()) return;
+  const o = read();
+  const progressEntries = Object.entries(o.progress);
+  const pageEntries = Object.entries(o.pages);
+  if (progressEntries.length === 0 && pageEntries.length === 0) return;
+
   flushing = true;
   try {
-    const snapshot = read();
-    for (const [key, row] of Object.entries(snapshot.progress)) {
-      const { error } = await supabase.from("progress").upsert(row);
-      if (error) break;
-      // Re-read after await so concurrent offline saves are not clobbered
-      const latest = read();
-      if (latest.progress[key]?.updated_at === row.updated_at) {
-        delete latest.progress[key];
-        write(latest);
-      }
-    }
-    for (const [day, pages] of Object.entries(snapshot.pages)) {
-      const { error } = await supabase.rpc("log_reading", { p_day: day, p_pages: pages });
-      if (error) break;
-      // Re-read after await and subtract only the flushed delta
-      const latest = read();
-      const remaining = (latest.pages[day] ?? 0) - pages;
-      if (remaining <= 0) delete latest.pages[day];
-      else latest.pages[day] = remaining;
-      write(latest);
-    }
+    let dirty = false;
+    await Promise.all([
+      ...progressEntries.map(async ([key, row]) => {
+        const { error } = await supabase.from("progress").upsert(row);
+        if (!error) {
+          // Re-read after await so concurrent offline saves are not clobbered
+          const latest = read();
+          if (latest.progress[key]?.updated_at === row.updated_at) {
+            delete latest.progress[key];
+            dirty = true;
+          }
+        }
+      }),
+      ...pageEntries.map(async ([day, pages]) => {
+        const { error } = await supabase.rpc("log_reading", { p_day: day, p_pages: pages });
+        if (!error) {
+          // Re-read after await and subtract only the flushed delta
+          const latest = read();
+          const remaining = (latest.pages[day] ?? 0) - pages;
+          if (remaining <= 0) delete latest.pages[day];
+          else latest.pages[day] = remaining;
+          dirty = true;
+        }
+      }),
+    ]);
+    if (dirty) write(read());
   } finally {
     flushing = false;
   }
 }
+
+function hasKeys(obj: Record<string, unknown>): boolean {
+  for (const k in obj) {
+    if (Object.prototype.hasOwnProperty.call(obj, k)) return true;
+  }
+  return false;
+}
+
+export const hasPendingSaves = () => {
+  const o = read();
+  return hasKeys(o.progress) || hasKeys(o.pages);
+};

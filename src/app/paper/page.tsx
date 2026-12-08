@@ -20,6 +20,7 @@ import { pct } from "@/lib/format";
 import { glass, glassDense } from "@/lib/glass";
 import { PAPERS_BUCKET } from "@/lib/papers";
 import { nextPaperSelection, resetPaperOverlays } from "@/lib/readerStyle";
+import { countBy, groupBy } from "@/lib/collections";
 import type { PaperBody, PaperNote, PaperProgress, Reply } from "@/lib/types";
 import { BotHead } from "@/components/BotHead";
 import { ConfirmButton } from "@/components/ConfirmButton";
@@ -116,21 +117,21 @@ function PaperReader({ id, join, noteId }: { id: string; join: boolean; noteId: 
         return;
       }
       const body = p.data as PaperBody;
-      if (body.kind === "pdf" && body.file_path) {
-        const { data } = await supabase.storage.from(PAPERS_BUCKET).createSignedUrl(body.file_path, 60 * 60 * 6);
-        if (cancelled) return;
-        if (!data?.signedUrl) {
-          setStatus("error");
-          return;
-        }
-        setPdfUrl(data.signedUrl);
-      }
       const all = (pr.data ?? []) as PaperProgress[];
       const mine = all.find((x) => x.reader_id === me.id);
       const theirs = all.find((x) => x.reader_id !== me.id) ?? null;
       setPartnerProg(theirs);
       const list = (n.data ?? []) as PaperNote[];
       setNotes(list);
+      // Replies are only needed once a note thread is opened, so don't block rendering the paper on them
+      if (list.length) {
+        supabase
+          .from("replies")
+          .select("*")
+          .in("annotation_id", list.map((x) => x.id))
+          .order("created_at")
+          .then(({ data }) => !cancelled && setReplies((data ?? []) as Reply[]));
+      }
       if (mine) {
         maxRef.current = mine.max_fraction;
         finishedRef.current = mine.finished_at;
@@ -150,9 +151,14 @@ function PaperReader({ id, join, noteId }: { id: string; join: boolean; noteId: 
         setPlace(start);
       }
       if (join && theirs && partner) toast(`On ${partner.name}’s page 💛`);
-      if (list.length) {
-        const r = await supabase.from("replies").select("*").in("annotation_id", list.map((x) => x.id)).order("created_at");
-        if (!cancelled) setReplies((r.data ?? []) as Reply[]);
+      if (body.kind === "pdf" && body.file_path) {
+        const { data } = await supabase.storage.from(PAPERS_BUCKET).createSignedUrl(body.file_path, 60 * 60 * 6);
+        if (cancelled) return;
+        if (!data?.signedUrl) {
+          setStatus("error");
+          return;
+        }
+        setPdfUrl(data.signedUrl);
       }
       setPageCount(body.page_count);
       setPaper(body);
@@ -285,7 +291,13 @@ function PaperReader({ id, join, noteId }: { id: string; join: boolean; noteId: 
     [notes, seenUpTo, me?.id],
   );
   const lockedCount = notes.length - visible.length;
-  const openList = useMemo(() => visible.filter((n) => openIds?.includes(n.id)), [visible, openIds]);
+  const repliesByAnnId = useMemo(() => groupBy(replies, (r) => r.annotation_id), [replies]);
+  const replyCountByAnnId = useMemo(() => countBy(replies, (r) => r.annotation_id), [replies]);
+  const openList = useMemo(() => {
+    if (!openIds?.length) return [];
+    const idSet = new Set(openIds);
+    return visible.filter((n) => idSet.has(n.id));
+  }, [visible, openIds]);
 
   async function createNote({ note, emoji }: { note?: string; emoji?: string }) {
     const s = selection;
@@ -501,7 +513,7 @@ function PaperReader({ id, join, noteId }: { id: string; join: boolean; noteId: 
         {openList.length > 0 && (
           <AnnotationThread
             list={openList}
-            replies={replies.filter((r) => r.annotation_id === openList[0].id)}
+            replies={repliesByAnnId.get(openList[0].id) ?? []}
             meId={me.id}
             colorOf={colorOf}
             nameOf={nameOf}
@@ -550,8 +562,8 @@ function PaperReader({ id, join, noteId }: { id: string; join: boolean; noteId: 
                 </div>
                 <p className="mt-1.5 line-clamp-3 font-serif text-[15px] leading-snug italic">“{n.quote}”</p>
                 {n.note && <p className="mt-1.5 text-sm">{n.note}</p>}
-                {replies.some((r) => r.annotation_id === n.id) && (
-                  <p className="mt-1 text-xs text-muted">💬 {replies.filter((r) => r.annotation_id === n.id).length}</p>
+                {(replyCountByAnnId.get(n.id) ?? 0) > 0 && (
+                  <p className="mt-1 text-xs text-muted">💬 {replyCountByAnnId.get(n.id)}</p>
                 )}
               </button>
               {n.reader_id === me.id && (

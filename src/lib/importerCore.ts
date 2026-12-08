@@ -77,6 +77,45 @@ export function withoutSiteSuffix(title: string, url: URL, site: string | null) 
   return isSite ? parts.slice(0, -1).join(" - ").trim() : title;
 }
 
+const ALLOWED_TAGS = [
+  "p",
+  "h2",
+  "h3",
+  "h4",
+  "ul",
+  "ol",
+  "li",
+  "blockquote",
+  "em",
+  "strong",
+  "b",
+  "i",
+  "a",
+  "figure",
+  "figcaption",
+  "img",
+  "br",
+  "sup",
+  "sub",
+  "table",
+  "thead",
+  "tbody",
+  "tr",
+  "th",
+  "td",
+  "pre",
+  "code",
+  "hr",
+];
+const ALLOWED_ATTRIBUTES: sanitizeHtml.IOptions["allowedAttributes"] = {
+  a: ["href", "target", "rel"],
+  img: ["src", "alt", "loading"],
+};
+const ALLOWED_SCHEMES = ["http", "https"];
+const EXCLUSIVE_FILTER: sanitizeHtml.IOptions["exclusiveFilter"] = (frame) =>
+  (frame.tag === "img" && !frame.attribs.src) ||
+  (frame.tag === "p" && !frame.text.trim() && !frame.mediaChildren.length);
+
 export function cleanArticleHtml(html: string, base: URL) {
   const absolute = (value: string | undefined) => {
     if (!value) return undefined;
@@ -88,41 +127,9 @@ export function cleanArticleHtml(html: string, base: URL) {
     }
   };
   return sanitizeHtml(html, {
-    allowedTags: [
-      "p",
-      "h2",
-      "h3",
-      "h4",
-      "ul",
-      "ol",
-      "li",
-      "blockquote",
-      "em",
-      "strong",
-      "b",
-      "i",
-      "a",
-      "figure",
-      "figcaption",
-      "img",
-      "br",
-      "sup",
-      "sub",
-      "table",
-      "thead",
-      "tbody",
-      "tr",
-      "th",
-      "td",
-      "pre",
-      "code",
-      "hr",
-    ],
-    allowedAttributes: {
-      a: ["href", "target", "rel"],
-      img: ["src", "alt", "loading"],
-    },
-    allowedSchemes: ["http", "https"],
+    allowedTags: ALLOWED_TAGS,
+    allowedAttributes: ALLOWED_ATTRIBUTES,
+    allowedSchemes: ALLOWED_SCHEMES,
     transformTags: {
       h1: "h2",
       h5: "h4",
@@ -144,8 +151,6 @@ export function cleanArticleHtml(html: string, base: URL) {
         },
       }),
     },
-    exclusiveFilter: (frame) =>
-      (frame.tag === "img" && !frame.attribs.src) ||
-      (frame.tag === "p" && !frame.text.trim() && !frame.mediaChildren.length),
+    exclusiveFilter: EXCLUSIVE_FILTER,
   } as sanitizeHtml.IOptions);
 }
