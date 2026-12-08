@@ -32,12 +32,12 @@ const LEMON: AvatarDefinition = {
  * Facing you. Without a gaze the library rests turned left and tilted up,
  * which on a phone (no mouse to follow) reads as staring at the top left.
  */
-const FRONT = { x: 0, y: 0.1 };
+export const FRONT = { x: 0, y: 0.1 };
 /**
  * Still and reduced-motion bots only move their eyes toward a gaze, so the body
  * keeps that resting turn; this view turns it back to face you (BASE_YAW, BASE_PITCH / 2).
  */
-const FACE_FRONT = { yaw: -BASE_YAW, pitch: -BASE_PITCH / 2 };
+export const FACE_FRONT = { yaw: -BASE_YAW, pitch: -BASE_PITCH / 2 };
 
 /** Our moods, in the library's three: idle, thinking and happy. `lookAt: null` means free to look around. */
 function look(mood: BotMood): Pick<AvatarOptions, "mood" | "lookAt"> {
@@ -64,18 +64,53 @@ function canHover() {
 }
 
 /** Below this size a bot is a still picture: lists can hold many, and each live one is a small 3D scene. */
-const LIVE_FROM = 40;
+export const LIVE_FROM = 40;
 /** Moods that are something the bot is doing, so they move at any size. */
-const BUSY: BotMood[] = ["reading", "sleepy", "waiting"];
+export const BUSY: BotMood[] = ["reading", "sleepy", "waiting"];
 
-type Gaze = { x: number; y: number } | null;
+export function isLiveBot(size: number, mood: BotMood): boolean {
+  return size >= LIVE_FROM || BUSY.includes(mood);
+}
+
+export function buildBotOptions({
+  color,
+  mood,
+  size,
+  label,
+  hover,
+  reducedMotion,
+}: {
+  color: string;
+  mood: BotMood;
+  size: number;
+  label?: string;
+  hover: boolean;
+  reducedMotion: boolean;
+}): AvatarOptions {
+  const live = isLiveBot(size, mood);
+  const { mood: motion, lookAt } = look(mood);
+  // big bots that aren't looking at anything follow the mouse; everyone else faces you
+  const follow = live && !lookAt && hover;
+  return {
+    definition: LEMON,
+    color,
+    eyeColor: INK,
+    mood: motion,
+    lookAt: lookAt ?? (follow ? null : FRONT),
+    followPointer: follow,
+    view: !live || reducedMotion ? FACE_FRONT : { yaw: 0, pitch: 0 },
+    still: !live,
+    label: label ?? "",
+  };
+}
+
+export type Gaze = { x: number; y: number } | null;
 /** One beat of a mood's little routine: where to look, and for how long (ms). `page` turns the book's page. */
-type Beat = { lookAt: Gaze; ms: number; page?: boolean };
-
-const jitter = (ms: number) => ms * (0.8 + Math.random() * 0.4);
+export type Beat = { lookAt: Gaze; ms: number; page?: boolean };
 
 /** What a busy bot does over time. The library eases the eyes between beats, so they jump like real eyes. */
-function* routine(mood: BotMood, rest: Gaze): Generator<Beat> {
+export function* routine(mood: BotMood, rest: Gaze, rand: () => number = Math.random): Generator<Beat> {
+  const jitter = (ms: number) => ms * (0.8 + rand() * 0.4);
   for (;;) {
     switch (mood) {
       case "reading":
@@ -151,25 +186,18 @@ export function BotHead({
   bob?: boolean;
   label?: string;
 }) {
-  const live = size >= LIVE_FROM || BUSY.includes(mood);
+  const live = isLiveBot(size, mood);
   const [turn, setTurn] = useState(0);
   // Only read in effects (the browser), never while rendering on the server.
-  const optionsFor = (): AvatarOptions => {
-    const { mood: motion, lookAt } = look(mood);
-    // big bots that aren't looking at anything follow the mouse; everyone else faces you
-    const follow = live && !lookAt && canHover();
-    return {
-      definition: LEMON,
+  const optionsFor = (): AvatarOptions =>
+    buildBotOptions({
       color,
-      eyeColor: INK,
-      mood: motion,
-      lookAt: lookAt ?? (follow ? null : FRONT),
-      followPointer: follow,
-      view: !live || prefersReducedMotion() ? FACE_FRONT : { yaw: 0, pitch: 0 },
-      still: !live,
-      label: label ?? "",
-    };
-  };
+      mood,
+      size,
+      label,
+      hover: canHover(),
+      reducedMotion: prefersReducedMotion(),
+    });
 
   const host = useRef<HTMLDivElement>(null);
   const avatar = useRef<MountedAvatar | null>(null);

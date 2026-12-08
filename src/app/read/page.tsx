@@ -18,12 +18,23 @@ import { cachedBookFile, loadBookFile } from "@/lib/bookCache";
 import { computeStreak, logPages, PAGES_PER_DAY } from "@/lib/streak";
 import { saveProgress, isOffline, useOffline } from "@/lib/offline";
 import { haptic, sinceLastHaptic } from "@/lib/haptics";
-import { barColor, isDark } from "@/lib/theme";
+import { isDark } from "@/lib/theme";
 import { localDay } from "@/lib/streak";
 import { PeekBot, type Peek } from "@/components/PeekBot";
 import { QuoteCard } from "@/components/QuoteCard";
 import { ConfirmButton } from "@/components/ConfirmButton";
-import { bookCSS, DEFAULT_PREFS, THEMES, type Prefs } from "@/lib/readerStyle";
+import {
+  applyReaderChromeBg,
+  bookCSS,
+  DEFAULT_PREFS,
+  optionOutlineShadow,
+  resolveInitialPrefs,
+  SPOILER_SLACK,
+  THEMES,
+  visibleAnnotations,
+  visibleAnnotationsKey,
+  type Prefs,
+} from "@/lib/readerStyle";
 import type { Annotation, Book, Bookmark, Progress, Reply } from "@/lib/types";
 import { collapse, compare } from "foliate-js/epubcfi.js";
 import { pct } from "@/lib/format";
@@ -50,9 +61,6 @@ import {
 import { LemonMark } from "@/components/LemonMark";
 import { AnnotationThread, EMOJI, NoteComposer } from "@/components/Notes";
 
-/** Partner notes unlock once you've read up to them (with a little wiggle room for different screen sizes). */
-const SPOILER_SLACK = 0.003;
-
 type Loc = { cfi: string; fraction: number; chapter: string | null };
 type Sel = { index: number; range: Range; text: string };
 type TocItem = { label: string; href: string; subitems?: TocItem[] };
@@ -70,10 +78,9 @@ function usePrefs() {
   useEffect(() => {
     try {
       const saved = localStorage.getItem("lemon-prefs");
+      const resolved = resolveInitialPrefs(saved, isDark());
       // eslint-disable-next-line react-hooks/set-state-in-effect -- reading saved settings after mount
-      if (saved) setPrefs({ ...DEFAULT_PREFS, ...JSON.parse(saved) });
-      // No reading theme picked yet: match the app (dark mode starts in Night)
-      else if (isDark()) setPrefs({ ...DEFAULT_PREFS, theme: "night" });
+      if (saved || resolved !== DEFAULT_PREFS) setPrefs(resolved);
     } catch {}
   }, []);
   const update = useCallback((p: Partial<Prefs>) => {
@@ -621,21 +628,7 @@ function Reader() {
       "--overlayer-highlight-blend-mode",
       night ? "normal" : "multiply",
     );
-    document
-      .querySelector('meta[name="theme-color"]')
-      ?.setAttribute("content", theme.bg);
-    // Android colors its bottom bar from the page behind the reader, so paint that
-    // in the book's color too (otherwise a cream strip shows under a dark page).
-    const root = document.documentElement;
-    root.style.backgroundColor = theme.bg;
-    document.body.style.backgroundColor = theme.bg;
-    return () => {
-      document
-        .querySelector('meta[name="theme-color"]')
-        ?.setAttribute("content", barColor());
-      root.style.backgroundColor = "";
-      document.body.style.backgroundColor = "";
-    };
+    return applyReaderChromeBg(theme.bg);
   }, [prefs, status, theme.bg]);
 
   // ---- Live: tell my partner I'm here, and follow them if asked --------------
@@ -771,19 +764,13 @@ function Reader() {
   // Partner notes show up to whichever is further: what you've read, or the page you're on now.
   const seenUpTo = Math.max(maxFraction, loc?.fraction ?? 0);
   const visible = useMemo(
-    () =>
-      anns.filter(
-        (a) => a.reader_id === me?.id || a.fraction <= seenUpTo + SPOILER_SLACK,
-      ),
+    () => visibleAnnotations(anns, me?.id, seenUpTo, SPOILER_SLACK),
     [anns, seenUpTo, me?.id],
   );
   const lockedCount = anns.length - visible.length;
   // `visible` is a new list on every page turn (your read-up-to mark moves),
   // so redraw highlights only when the notes in it actually change.
-  const visibleKey = useMemo(
-    () => visible.map((a) => `${a.id}:${a.cfi}`).join(","),
-    [visible],
-  );
+  const visibleKey = useMemo(() => visibleAnnotationsKey(visible), [visible]);
 
   useEffect(() => {
     const map = new Map<string, Annotation[]>();
@@ -1555,10 +1542,7 @@ function Reader() {
                   background: THEMES[t].bg,
                   color: THEMES[t].fg,
                   // inset, so the outline isn't clipped by the sheet's edge
-                  boxShadow:
-                    prefs.theme === t
-                      ? "inset 0 0 0 2px #E0AD00"
-                      : "inset 0 0 0 1px rgba(127,127,127,.25)",
+                  boxShadow: optionOutlineShadow(prefs.theme === t, true),
                 }}
               >
                 {THEMES[t].label}
@@ -1604,8 +1588,7 @@ function Reader() {
                         ? "ui-serif, Georgia"
                         : undefined,
                   background: "rgba(127,127,127,.12)",
-                  boxShadow:
-                    prefs.font === f ? "inset 0 0 0 2px #E0AD00" : undefined,
+                  boxShadow: optionOutlineShadow(prefs.font === f),
                 }}
               >
                 {label}

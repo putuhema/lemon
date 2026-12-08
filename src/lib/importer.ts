@@ -37,7 +37,7 @@ const TIMEOUT_MS = 15_000;
 
 /* ---------- fetching only public addresses ---------- */
 
-function isPrivateIp(ip: string): boolean {
+export function isPrivateIp(ip: string): boolean {
   if (isIP(ip) === 4) {
     const [a, b] = ip.split(".").map(Number);
     return (
@@ -137,13 +137,13 @@ async function fetchLimited(
   throw new ImportError("That link redirects too many times.");
 }
 
-function isPdf(bytes: Uint8Array, contentType: string) {
+export function isPdf(bytes: Uint8Array, contentType: string) {
   const magic = String.fromCharCode(...bytes.subarray(0, 5));
   return magic === "%PDF-" || contentType.includes("application/pdf");
 }
 
 /** "Purr - Wikipedia" → "Purr": drops a trailing site name after " - ", " | " or " — ". */
-function withoutSiteSuffix(title: string, url: URL, site: string | null) {
+export function withoutSiteSuffix(title: string, url: URL, site: string | null) {
   const parts = title.split(/\s+[|\-–—]\s+/);
   if (parts.length < 2) return title;
   const last = parts.at(-1)!.toLowerCase().replace(/\s+/g, "");
@@ -158,7 +158,7 @@ function siteName(url: URL) {
 
 /* ---------- articles: main content, cleaned ---------- */
 
-function cleanArticleHtml(html: string, base: URL) {
+export function cleanArticleHtml(html: string, base: URL) {
   const absolute = (value: string | undefined) => {
     if (!value) return undefined;
     try {

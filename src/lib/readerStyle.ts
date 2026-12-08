@@ -1,6 +1,11 @@
+import { barColor } from "./theme";
+
 export type ThemeName = "paper" | "sepia" | "night";
 export type FontChoice = "book" | "serif" | "sans";
 export type Prefs = { theme: ThemeName; size: number; font: FontChoice };
+
+/** Partner notes unlock once you've read up to them (with a little wiggle room for different screen sizes). */
+export const SPOILER_SLACK = 0.003;
 
 export const THEMES: Record<ThemeName, { label: string; bg: string; fg: string; muted: string; link: string; chrome: string }> = {
   paper: { label: "Paper", bg: "#FFFDF5", fg: "#2E2A1F", muted: "#9a917e", link: "#8a6a00", chrome: "#FFFDF5" },
@@ -9,6 +14,70 @@ export const THEMES: Record<ThemeName, { label: string; bg: string; fg: string; 
 };
 
 export const DEFAULT_PREFS: Prefs = { theme: "paper", size: 100, font: "book" };
+
+/** Resolve initial reader preferences: saved prefs win; otherwise dark mode starts in Night. */
+export function resolveInitialPrefs(savedJson: string | null, appIsDark: boolean): Prefs {
+  if (savedJson) {
+    try {
+      return { ...DEFAULT_PREFS, ...JSON.parse(savedJson) };
+    } catch {
+      /* fall through to default */
+    }
+  }
+  return appIsDark ? { ...DEFAULT_PREFS, theme: "night" } : DEFAULT_PREFS;
+}
+
+/** Inset selection outline for Text sheet buttons, so the outline isn't clipped by the sheet's edge. */
+export function optionOutlineShadow(selected: boolean, unselectedBorder = false): string | undefined {
+  if (selected) return "inset 0 0 0 2px #E0AD00";
+  return unselectedBorder ? "inset 0 0 0 1px rgba(127,127,127,.25)" : undefined;
+}
+
+/** Paint the document behind the reader in the book's theme color (for Android's bottom bar) and return cleanup. */
+export function applyReaderChromeBg(bg: string, doc: Document = document): () => void {
+  doc.querySelector('meta[name="theme-color"]')?.setAttribute("content", bg);
+  const root = doc.documentElement;
+  root.style.backgroundColor = bg;
+  doc.body.style.backgroundColor = bg;
+  return () => {
+    doc.querySelector('meta[name="theme-color"]')?.setAttribute("content", barColor());
+    root.style.backgroundColor = "";
+    doc.body.style.backgroundColor = "";
+  };
+}
+
+/** Filter annotations to own notes + partner notes at or before seenUpTo (+ slack). */
+export function visibleAnnotations<T extends { reader_id: string; fraction: number }>(
+  anns: readonly T[],
+  meId: string | undefined,
+  seenUpTo: number,
+  slack: number = SPOILER_SLACK,
+): T[] {
+  return anns.filter((a) => a.reader_id === meId || a.fraction <= seenUpTo + slack);
+}
+
+/** Stable identity key for visible highlights so page turns don't trigger redundant redraws. */
+export function visibleAnnotationsKey(visible: ReadonlyArray<{ id: string; cfi: string }>): string {
+  return visible.map((a) => `${a.id}:${a.cfi}`).join(",");
+}
+
+export type PaperOverlayState<Sel = unknown, Note = unknown> = {
+  selection: Sel | null;
+  composer: boolean;
+  openIds: string[] | null;
+  notesOpen: boolean;
+  cardFor: Note | null;
+};
+
+/** Clean slate returned when Next hides the paper reader so a hidden page can't save a highlight. */
+export function resetPaperOverlays<Sel = unknown, Note = unknown>(): PaperOverlayState<Sel, Note> {
+  return { selection: null, composer: false, openIds: null, notesOpen: false, cardFor: null };
+}
+
+/** Preserve selection while writing a note (focus shift clears DOM selection). */
+export function nextPaperSelection<Sel>(current: Sel | null, incoming: Sel | null, composerOpen: boolean): Sel | null {
+  return composerOpen ? current : incoming;
+}
 
 const FAMILIES: Record<Exclude<FontChoice, "book">, string> = {
   serif: `ui-serif, "New York", "Iowan Old Style", Georgia, serif`,
