@@ -93,8 +93,3 @@ export async function flushOutbox() {
     flushing = false;
   }
 }
-
-export const hasPendingSaves = () => {
-  const o = read();
-  return Object.keys(o.progress).length + Object.keys(o.pages).length > 0;
-};
