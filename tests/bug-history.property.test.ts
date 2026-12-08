@@ -698,7 +698,9 @@ describe("af24c62 — Hidden reader overlay reset, SSRF private-IP blocking, and
       fc.property(fc.uint8Array({ minLength: 0, maxLength: 32 }), (tail) => {
         const withMagic = new Uint8Array([0x25, 0x50, 0x44, 0x46, 0x2d, ...tail]); // %PDF-
         expect(isPdf(withMagic, "application/octet-stream")).toBe(true);
-        expect(isPdf(new Uint8Array([0x3c, 0x68, 0x74, 0x6d, 0x6c]), "application/pdf")).toBe(true);
+        expect(isPdf(new Uint8Array([0x25, 0x50, 0x44, 0x46, ...tail]), "application/pdf")).toBe(true);
+        // INV-IMP-4: spoofed content-type without %PDF magic must be rejected
+        expect(isPdf(new Uint8Array([0x3c, 0x68, 0x74, 0x6d, 0x6c]), "application/pdf")).toBe(false);
       }),
       { numRuns: 50 },
     );

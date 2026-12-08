@@ -1,5 +1,3 @@
-import { barColor } from "./theme";
-
 export type ThemeName = "paper" | "sepia" | "night";
 export type FontChoice = "book" | "serif" | "sans";
 export type Prefs = { theme: ThemeName; size: number; font: FontChoice };
@@ -40,7 +38,8 @@ export function applyReaderChromeBg(bg: string, doc: Document = document): () =>
   root.style.backgroundColor = bg;
   doc.body.style.backgroundColor = bg;
   return () => {
-    doc.querySelector('meta[name="theme-color"]')?.setAttribute("content", barColor());
+    const restore = root.classList.contains("dark") ? "#16140F" : "#FFF8E1";
+    doc.querySelector('meta[name="theme-color"]')?.setAttribute("content", restore);
     root.style.backgroundColor = "";
     doc.body.style.backgroundColor = "";
   };
