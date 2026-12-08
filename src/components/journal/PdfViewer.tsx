@@ -4,10 +4,16 @@ import { forwardRef, memo, useCallback, useEffect, useImperativeHandle, useLayou
 import type { PDFDocumentLoadingTask, PDFDocumentProxy, RenderTask } from "pdfjs-dist";
 import { loadPdfjs } from "@/lib/papers";
 import { groupBy } from "@/lib/collections";
-import type { PaperNote, Rect } from "@/lib/types";
+import { squigglyPath } from "@/lib/ink";
+import { resolveHighlightColor, resolveHighlightStyle } from "@/lib/notetaking";
+import type { InkStroke, PageDoodle, PaperNote, Rect, StickyNote } from "@/lib/types";
+import { DoodleOverlay, type StudioTool } from "@/components/DoodleCanvas";
+import { StickyNoteLayer } from "@/components/StickyNoteLayer";
 import type { PaperSelection, PaperViewerHandle, PaperViewerProps } from "./types";
 
 const EMPTY_NOTES: PaperNote[] = [];
+const EMPTY_STICKIES: StickyNote[] = [];
+const EMPTY_DOODLES: PageDoodle[] = [];
 
 /** Widest a page gets at 1×, so desktop pages stay a readable size. */
 const MAX_FIT_WIDTH = 880;
@@ -61,7 +67,31 @@ type Props = PaperViewerProps & {
  * Highlights are rectangles stored as fractions of the page, so they line up at any size.
  */
 export const PdfViewer = forwardRef<PaperViewerHandle, Props>(function PdfViewer(
-  { url, pageCount, zoom, onZoomChange, onPageCount, notes, colorOf, initial, partner, onProgress, onSelect, onNoteTap },
+  {
+    url,
+    pageCount,
+    zoom,
+    onZoomChange,
+    onPageCount,
+    meId,
+    notes,
+    stickies,
+    doodles,
+    studioActive,
+    studioTool,
+    inkColor,
+    inkSize,
+    colorOf,
+    initial,
+    partner,
+    onProgress,
+    onSelect,
+    onNoteTap,
+    onStrokesChange,
+    onPlaceSticky,
+    onOpenSticky,
+    onMoveSticky,
+  },
   ref,
 ) {
   const contentRef = useRef<HTMLDivElement>(null);
@@ -335,6 +365,8 @@ export const PdfViewer = forwardRef<PaperViewerHandle, Props>(function PdfViewer
   }, [doc]);
 
   const notesByPage = useMemo(() => groupBy(notes, (n) => n.page), [notes]);
+  const stickiesByPage = useMemo(() => groupBy(stickies, (s) => s.page ?? 1), [stickies]);
+  const doodlesByPage = useMemo(() => groupBy(doodles, (d) => d.page ?? 1), [doodles]);
 
   const pageWidth = Math.floor(Math.min(width, MAX_FIT_WIDTH) * zoom);
 
@@ -364,13 +396,25 @@ export const PdfViewer = forwardRef<PaperViewerHandle, Props>(function PdfViewer
               key={n}
               doc={doc}
               number={n}
+              totalPages={pages}
               width={pageWidth}
               aspect={aspect}
+              meId={meId}
               notes={notesByPage.get(n) ?? EMPTY_NOTES}
+              stickies={stickiesByPage.get(n) ?? EMPTY_STICKIES}
+              doodles={doodlesByPage.get(n) ?? EMPTY_DOODLES}
+              studioActive={studioActive}
+              studioTool={studioTool}
+              inkColor={inkColor}
+              inkSize={inkSize}
               colorOf={colorOf}
               partner={partner && partner.page === n ? partner : null}
               root={scrollEl}
               onNoteTap={onNoteTap}
+              onStrokesChange={onStrokesChange}
+              onPlaceSticky={onPlaceSticky}
+              onOpenSticky={onOpenSticky}
+              onMoveSticky={onMoveSticky}
             />
           ))}
       </div>
@@ -381,23 +425,47 @@ export const PdfViewer = forwardRef<PaperViewerHandle, Props>(function PdfViewer
 const PdfPage = memo(function PdfPage({
   doc,
   number,
+  totalPages,
   width,
   aspect,
+  meId,
   notes,
+  stickies,
+  doodles,
+  studioActive,
+  studioTool,
+  inkColor,
+  inkSize,
   colorOf,
   partner,
   root,
   onNoteTap,
+  onStrokesChange,
+  onPlaceSticky,
+  onOpenSticky,
+  onMoveSticky,
 }: {
   doc: PDFDocumentProxy | null;
   number: number;
+  totalPages: number;
   width: number;
   aspect: number;
+  meId: string;
   notes: PaperNote[];
+  stickies: StickyNote[];
+  doodles: PageDoodle[];
+  studioActive: boolean;
+  studioTool: StudioTool;
+  inkColor: string;
+  inkSize: number;
   colorOf: (id: string) => string;
   partner: { name: string; color: string } | null;
   root: HTMLElement | null;
   onNoteTap: (ids: string[]) => void;
+  onStrokesChange: (page: number, fraction: number, strokes: InkStroke[]) => void;
+  onPlaceSticky: (page: number, x: number, y: number, fraction: number) => void;
+  onOpenSticky: (sticky: StickyNote) => void;
+  onMoveSticky: (id: string, x: number, y: number) => void;
 }) {
   const boxRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
@@ -485,7 +553,7 @@ const PdfPage = memo(function PdfPage({
 
   // Tapping a highlight (the text layer sits on top, so find it by position)
   function onClick(e: React.MouseEvent<HTMLDivElement>) {
-    if (!notes.length) return;
+    if (studioActive || !notes.length) return;
     const selection = window.getSelection();
     if (selection && !selection.isCollapsed) return;
     const box = e.currentTarget.getBoundingClientRect();
@@ -497,6 +565,16 @@ const PdfPage = memo(function PdfPage({
     );
     if (hit.length) onNoteTap(hit.map((n) => n.id));
   }
+
+  const myStrokes = useMemo(
+    () => doodles.filter((d) => d.reader_id === meId).flatMap((d) => d.strokes),
+    [doodles, meId],
+  );
+  const partnerStrokes = useMemo(
+    () => doodles.filter((d) => d.reader_id !== meId).flatMap((d) => d.strokes),
+    [doodles, meId],
+  );
+  const pageFraction = Math.min(1, Math.max(0, (number - 1) / Math.max(1, totalPages)));
 
   return (
     <div
@@ -511,36 +589,111 @@ const PdfPage = memo(function PdfPage({
 
       {/* Highlights sit under the transparent text layer, so the text stays selectable */}
       <div className="pointer-events-none absolute inset-0 z-[1]">
-        {notes.flatMap((n) =>
-          (n.rects ?? []).map((r, i) => (
-            <span
-              key={`${n.id}-${i}`}
-              className="absolute rounded-[2px] mix-blend-multiply"
-              style={{
-                left: `${r.x * 100}%`,
-                top: `${r.y * 100}%`,
-                width: `${r.w * 100}%`,
-                height: `${r.h * 100}%`,
-                background: `${colorOf(n.reader_id)}66`,
-              }}
-            />
-          )),
-        )}
+        {notes.flatMap((n) => {
+          const hlColor = resolveHighlightColor(n.color, colorOf(n.reader_id));
+          const hlStyle = resolveHighlightStyle(n.style);
+          return (n.rects ?? []).map((r, i) => {
+            if (hlStyle === "squiggly") {
+              return (
+                <svg
+                  key={`${n.id}-${i}`}
+                  viewBox="0 0 1000 1000"
+                  preserveAspectRatio="none"
+                  className="absolute inset-0 size-full"
+                >
+                  <path
+                    d={squigglyPath(r.x, r.y, r.w, r.h)}
+                    fill="none"
+                    stroke={hlColor}
+                    strokeWidth={3.2}
+                    strokeLinecap="round"
+                  />
+                </svg>
+              );
+            }
+            if (hlStyle === "underline") {
+              return (
+                <span
+                  key={`${n.id}-${i}`}
+                  className="absolute rounded-full"
+                  style={{
+                    left: `${r.x * 100}%`,
+                    top: `${(r.y + r.h) * 100}%`,
+                    width: `${r.w * 100}%`,
+                    height: "2.5px",
+                    background: hlColor,
+                  }}
+                />
+              );
+            }
+            if (hlStyle === "strikethrough") {
+              return (
+                <span
+                  key={`${n.id}-${i}`}
+                  className="absolute rounded-full"
+                  style={{
+                    left: `${r.x * 100}%`,
+                    top: `${(r.y + r.h * 0.5) * 100}%`,
+                    width: `${r.w * 100}%`,
+                    height: "2px",
+                    background: hlColor,
+                  }}
+                />
+              );
+            }
+            return (
+              <span
+                key={`${n.id}-${i}`}
+                className="absolute rounded-[2px] mix-blend-multiply"
+                style={{
+                  left: `${r.x * 100}%`,
+                  top: `${r.y * 100}%`,
+                  width: `${r.w * 100}%`,
+                  height: `${r.h * 100}%`,
+                  background: `${hlColor}66`,
+                }}
+              />
+            );
+          });
+        })}
       </div>
 
       <div ref={textRef} className="textLayer" />
 
-      {/* A little badge where a highlight has a note or a reaction */}
+      {/* Freehand doodle & doodle-highlighter layer anchored to this page */}
+      <DoodleOverlay
+        strokes={myStrokes}
+        partnerStrokes={partnerStrokes}
+        active={studioActive && studioTool !== "sticky"}
+        tool={studioTool === "sticky" ? "pen" : studioTool}
+        color={inkColor}
+        size={inkSize}
+        onChange={(next) => onStrokesChange(number, pageFraction, next)}
+        className="z-[4]"
+      />
+
+      {/* Tactile sticky notes pinned to this page */}
+      <StickyNoteLayer
+        stickies={stickies}
+        meId={meId}
+        colorOf={colorOf}
+        placing={studioActive && studioTool === "sticky"}
+        onPlaceAt={(x, y) => onPlaceSticky(number, x, y, Math.min(1, (number - 1 + y) / Math.max(1, totalPages)))}
+        onOpen={onOpenSticky}
+        onMove={onMoveSticky}
+      />
+
+      {/* A little badge where a highlight has a note, reaction, or doodle */}
       {notes.map((n) => {
         const last = n.rects?.at(-1);
-        if (!last || (!n.note && !n.emoji)) return null;
+        if (!last || (!n.note && !n.emoji && !n.doodle?.length)) return null;
         return (
           <span
             key={n.id}
             className="pointer-events-none absolute z-[3] -translate-y-1/2 text-[13px] leading-none"
             style={{ left: `${Math.min(0.97, last.x + last.w) * 100}%`, top: `${last.y * 100}%` }}
           >
-            {n.emoji ?? "💬"}
+            {n.emoji ?? (n.doodle?.length ? "✏️" : "💬")}
           </span>
         );
       })}

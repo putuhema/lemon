@@ -151,6 +151,9 @@ select:focus-visible { outline: none; box-shadow: 0 0 0 3px rgb(224 173 0 / 0.25
 .paper-article :is(th, td) { border: 1px solid rgb(127 127 127 / 0.25); padding: 0.3em 0.5em; }
 .paper-article ::selection { background: rgb(245 203 46 / 0.45); }
 .paper-hl { background: var(--hl); color: inherit; border-radius: 2px; cursor: pointer; }
+.paper-hl[data-style="underline"] { background: transparent; text-decoration: underline; text-decoration-color: var(--hl-solid); text-decoration-thickness: 2.5px; text-underline-offset: 3px; }
+.paper-hl[data-style="squiggly"] { background: transparent; text-decoration: underline wavy; text-decoration-color: var(--hl-solid); text-decoration-thickness: 2px; text-underline-offset: 3px; }
+.paper-hl[data-style="strikethrough"] { background: transparent; text-decoration: line-through; text-decoration-color: var(--hl-solid); text-decoration-thickness: 2px; }
 .paper-hl[data-badge]::after { content: attr(data-badge); font-size: 0.7em; margin-left: 0.15em; vertical-align: super; line-height: 0; user-select: none; }
 
 /* Phones: no scrollbars (you scroll with your finger, so they're only clutter) */

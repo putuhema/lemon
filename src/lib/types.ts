@@ -21,6 +21,23 @@ export type Progress = {
   updated_at: string;
 };
 
+export type HighlightStyle = "highlight" | "underline" | "squiggly" | "strikethrough";
+
+export type StickyColor = "lemon" | "coral" | "sage" | "sky" | "lavender" | "paper";
+
+/** Normalized [x, y] coordinate in [0..1] relative to the drawing surface. */
+export type InkPoint = [number, number];
+
+/** A freehand pen or doodle-highlighter stroke stored in normalized coordinates. */
+export type InkStroke = {
+  id: string;
+  tool: "pen" | "highlighter";
+  color: string;
+  /** Stroke thickness on a 1000-unit canvas width (e.g. 2.5, 4.5, 7.5). */
+  size: number;
+  points: InkPoint[];
+};
+
 export type Annotation = {
   id: string;
   book_id: string;
@@ -31,6 +48,10 @@ export type Annotation = {
   note: string | null;
   emoji: string | null;
   chapter: string | null;
+  color?: string | null;
+  style?: HighlightStyle | null;
+  tags?: string[] | null;
+  doodle?: InkStroke[] | null;
   created_at: string;
 };
 
@@ -109,5 +130,58 @@ export type PaperNote = {
   rects: Rect[] | null;
   start_offset: number | null;
   end_offset: number | null;
+  color?: string | null;
+  style?: HighlightStyle | null;
+  tags?: string[] | null;
+  doodle?: InkStroke[] | null;
   created_at: string;
+};
+
+/** A tactile sticky note pinned onto a book page, a PDF/article page, or kept standalone. */
+export type StickyNote = {
+  id: string;
+  reader_id: string;
+  book_id: string | null;
+  paper_id: string | null;
+  cfi: string | null;
+  page: number | null;
+  fraction: number;
+  x: number;
+  y: number;
+  body: string;
+  color: StickyColor;
+  emoji: string | null;
+  doodle: InkStroke[] | null;
+  pinned: boolean;
+  created_at: string;
+  updated_at: string;
+};
+
+/** Freehand pen & doodle-highlighter strokes anchored to a book page/section, PDF page, or article. */
+export type PageDoodle = {
+  id: string;
+  reader_id: string;
+  book_id: string | null;
+  paper_id: string | null;
+  cfi: string | null;
+  page: number | null;
+  fraction: number;
+  strokes: InkStroke[];
+  updated_at: string;
+};
+
+/** A standalone or book/paper-linked rich notebook entry. */
+export type NotebookNote = {
+  id: string;
+  reader_id: string;
+  book_id: string | null;
+  paper_id: string | null;
+  title: string;
+  body: string;
+  color: StickyColor;
+  tags: string[];
+  doodle: InkStroke[] | null;
+  pinned: boolean;
+  created_at: string;
+  updated_at: string;
 };

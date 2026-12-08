@@ -28,12 +28,44 @@ import {
   visibleAnnotationsKey,
   type Prefs,
 } from "@/lib/readerStyle";
-import type { Annotation, Book, Bookmark, Progress, Reply } from "@/lib/types";
+import type {
+  Annotation,
+  Book,
+  Bookmark,
+  HighlightStyle,
+  InkStroke,
+  PageDoodle,
+  Progress,
+  Reply,
+  StickyColor,
+  StickyNote,
+} from "@/lib/types";
 import { collapse, compare } from "foliate-js/epubcfi.js";
 import { pct } from "@/lib/format";
+import {
+  formatNotesAsMarkdown,
+  HIGHLIGHT_SWATCHES,
+  resolveHighlightColor,
+  resolveHighlightStyle,
+} from "@/lib/notetaking";
+import {
+  createStickyNote,
+  deleteStickyNote,
+  enrichAnnotation,
+  enrichAnnotations,
+  insertAnnotationResilient,
+  loadPageDoodles,
+  loadStickyNotes,
+  updateStickyNote,
+  upsertPageDoodle,
+} from "@/lib/notesStore";
 import { Avatar } from "@/components/Avatar";
 import { BotHead } from "@/components/BotHead";
+import { DoodleOverlay, DoodleSvg, type StudioTool } from "@/components/DoodleCanvas";
+import { InkToolbar } from "@/components/InkToolbar";
 import { Sheet } from "@/components/Sheet";
+import { StickyNoteCard, StickyNoteEditor } from "@/components/StickyNoteCard";
+import { StickyNoteLayer } from "@/components/StickyNoteLayer";
 import { readerGlass, readerGlassDark } from "@/lib/glass";
 import {
   ALargeSmallIcon,
@@ -44,15 +76,16 @@ import {
   XIcon,
   ChevronLeftIcon,
   CopyIcon,
-  HighlighterIcon,
   ListIcon,
   LocateFixedIcon,
   MessageSquareQuoteIcon,
-  PenLineIcon,
+  PenToolIcon,
+  SearchIcon,
+  StickyNoteIcon,
   type LucideIcon,
 } from "lucide-react";
 import { LemonMark } from "@/components/LemonMark";
-import { AnnotationThread, EMOJI, NoteComposer } from "@/components/Notes";
+import { AnnotationThread, HighlightActionBar, NoteComposer } from "@/components/Notes";
 
 type Loc = { cfi: string; fraction: number; chapter: string | null };
 type Sel = { index: number; range: Range; text: string };
@@ -191,12 +224,37 @@ function Reader() {
   const [partnerProg, setPartnerProg] = useState<Progress | null>(null);
   const [anns, setAnns] = useState<Annotation[]>([]);
   const [replies, setReplies] = useState<Reply[]>([]);
+  const [stickies, setStickies] = useState<StickyNote[]>([]);
+  const [doodles, setDoodles] = useState<PageDoodle[]>([]);
   const [chrome, setChrome] = useState(false);
   const [prefs, setPrefs] = usePrefs();
   const [selection, setSelection] = useState<Sel | null>(null);
   const [composer, setComposer] = useState(false);
   const [openCfi, setOpenCfi] = useState<string | null>(null);
   const [panel, setPanel] = useState<null | "notes" | "type" | "toc" | "live">(null);
+  const [notesFilter, setNotesFilter] = useState<"all" | "highlights" | "stickies">("all");
+  const [notesQuery, setNotesQuery] = useState("");
+  const [hlColor, setHlColor] = useState<string>(HIGHLIGHT_SWATCHES[0].hex);
+  const [hlStyle, setHlStyle] = useState<HighlightStyle>("highlight");
+  const [studioActive, setStudioActive] = useState(false);
+  const [studioTool, setStudioTool] = useState<StudioTool>("highlighter");
+  const [inkColor, setInkColor] = useState<string>(HIGHLIGHT_SWATCHES[0].hex);
+  const [inkSize, setInkSize] = useState<number>(4.5);
+  const [stickyColor, setStickyColor] = useState<StickyColor>("lemon");
+  const [undoStack, setUndoStack] = useState<Array<{ cfi: string; fraction: number; strokes: InkStroke[] }>>([]);
+  const [redoStack, setRedoStack] = useState<Array<{ cfi: string; fraction: number; strokes: InkStroke[] }>>([]);
+  const [editingSticky, setEditingSticky] = useState<StickyNote | null>(null);
+  const [draftStickyPos, setDraftStickyPos] = useState<{
+    cfi: string;
+    x: number;
+    y: number;
+    fraction: number;
+    initialBody?: string;
+  } | null>(null);
+  const doodlesRef = useRef<PageDoodle[]>([]);
+  useEffect(() => {
+    doodlesRef.current = doodles;
+  });
   const [following, setFollowing] = useState(false);
   const [toc, setToc] = useState<TocItem[]>([]);
   const [bookmarks, setBookmarks] = useState<Bookmark[]>([]);
@@ -365,7 +423,7 @@ function Reader() {
             ({ data }) =>
               !cancelled && setBookmarks((data ?? []) as Bookmark[]),
           );
-        const [b, progs, a] = await Promise.all([
+        const [b, progs, a, st, dd] = await Promise.all([
           supabase.from("books").select("*").eq("id", id).single(),
           supabase.from("progress").select("*").eq("book_id", id),
           supabase
@@ -373,6 +431,8 @@ function Reader() {
             .select("*")
             .eq("book_id", id)
             .order("fraction"),
+          loadStickyNotes({ bookId: id }),
+          loadPageDoodles({ bookId: id }),
         ]);
         if (!b.data) throw new Error("This book isn’t on your shelf anymore.");
         if (cancelled) return;
@@ -387,8 +447,10 @@ function Reader() {
         maxRef.current = mine?.max_fraction ?? 0;
         finishedRef.current = mine?.finished_at ?? null;
         setMaxFraction(maxRef.current);
-        const annList = (a.data ?? []) as Annotation[];
+        const annList = enrichAnnotations((a.data ?? []) as Annotation[]);
         setAnns(annList);
+        setStickies(st);
+        setDoodles(dd);
         // Replies are only needed once a note is opened, so the book doesn't wait for them
         if (annList.length) {
           supabase
@@ -530,7 +592,17 @@ function Reader() {
         view.addEventListener("draw-annotation", (e: CustomEvent) => {
           const { draw, annotation } = e.detail;
           const owner = byCfiRef.current.get(annotation.value)?.[0];
-          draw(Overlayer.highlight, { color: owner ? colorOfRef.current(owner.reader_id) : "#F5CB2E" });
+          const color = owner ? resolveHighlightColor(owner.color, colorOfRef.current(owner.reader_id)) : "#F5CB2E";
+          const style = resolveHighlightStyle(owner?.style);
+          const fn =
+            style === "underline"
+              ? Overlayer.underline
+              : style === "squiggly"
+                ? Overlayer.squiggly
+                : style === "strikethrough"
+                  ? Overlayer.strikethrough
+                  : Overlayer.highlight;
+          draw(fn, { color, width: style === "highlight" ? undefined : 2.5 });
         });
         view.addEventListener("show-annotation", (e: CustomEvent) => {
           annTapAt.current = Date.now();
@@ -638,26 +710,27 @@ function Reader() {
           filter: `book_id=eq.${id}`,
         },
         ({ new: a }) => {
+          const ann = enrichAnnotation(a as Annotation);
           setAnns((all) => [
-            ...all.filter((x) => x.id !== a.id),
-            a as Annotation,
+            ...all.filter((x) => x.id !== ann.id),
+            ann,
           ]);
           if (
-            a.reader_id === partner.id &&
-            onPage(a.cfi, locRef.current?.cfi)
+            ann.reader_id === partner.id &&
+            onPage(ann.cfi, locRef.current?.cfi)
           ) {
             // On the page you're reading: their bot peeks in instead of a message
-            markSeen([a.id]);
-            showPeek({ color: partner.color, mood: a.note ? "love" : "happy", side: "right", label: partner.name });
+            markSeen([ann.id]);
+            showPeek({ color: partner.color, mood: ann.note ? "love" : "happy", side: "right", label: partner.name });
             haptic("bump");
           } else if (
-            a.reader_id === partner.id &&
-            a.fraction <=
+            ann.reader_id === partner.id &&
+            ann.fraction <=
               Math.max(maxRef.current, locRef.current?.fraction ?? 0) +
                 SPOILER_SLACK
           ) {
             toast(
-              `${partner.name} ${a.note ? "left a note" : "highlighted something"} ${a.emoji ?? "💛"}`,
+              `${partner.name} ${ann.note ? "left a note" : "highlighted something"} ${ann.emoji ?? "💛"}`,
             );
             haptic("bump");
           }
@@ -673,7 +746,7 @@ function Reader() {
         },
         ({ new: a }) =>
           setAnns((all) =>
-            all.map((x) => (x.id === a.id ? (a as Annotation) : x)),
+            all.map((x) => (x.id === a.id ? enrichAnnotation(a as Annotation) : x)),
           ),
       )
       .on(
@@ -700,6 +773,40 @@ function Reader() {
         {
           event: "*",
           schema: "public",
+          table: "sticky_notes",
+          filter: `book_id=eq.${id}`,
+        },
+        (e) => {
+          if (e.eventType === "DELETE") {
+            setStickies((all) => all.filter((x) => x.id !== (e.old as { id: string }).id));
+          } else {
+            const s = e.new as StickyNote;
+            setStickies((all) => [s, ...all.filter((x) => x.id !== s.id)]);
+          }
+        },
+      )
+      .on(
+        "postgres_changes",
+        {
+          event: "*",
+          schema: "public",
+          table: "page_doodles",
+          filter: `book_id=eq.${id}`,
+        },
+        (e) => {
+          if (e.eventType === "DELETE") {
+            setDoodles((all) => all.filter((x) => x.id !== (e.old as { id: string }).id));
+          } else {
+            const d = e.new as PageDoodle;
+            setDoodles((all) => [...all.filter((x) => x.id !== d.id), d]);
+          }
+        },
+      )
+      .on(
+        "postgres_changes",
+        {
+          event: "*",
+          schema: "public",
           table: "progress",
           filter: `book_id=eq.${id}`,
         },
@@ -716,10 +823,21 @@ function Reader() {
   // Partner notes show up to whichever is further: what you've read, or the page you're on now.
   const seenUpTo = Math.max(maxFraction, loc?.fraction ?? 0);
   const visible = useMemo(() => visibleAnnotations(anns, me?.id, seenUpTo, SPOILER_SLACK), [anns, seenUpTo, me?.id]);
+  const visibleStickies = useMemo(
+    () => stickies.filter((s) => s.reader_id === me?.id || s.fraction <= seenUpTo + SPOILER_SLACK),
+    [stickies, seenUpTo, me?.id],
+  );
+  const visibleDoodles = useMemo(
+    () => doodles.filter((d) => d.reader_id === me?.id || d.fraction <= seenUpTo + SPOILER_SLACK),
+    [doodles, seenUpTo, me?.id],
+  );
   const lockedCount = anns.length - visible.length;
   // `visible` is a new list on every page turn (your read-up-to mark moves),
   // so redraw highlights only when the notes in it actually change.
-  const visibleKey = useMemo(() => visibleAnnotationsKey(visible), [visible]);
+  const visibleKey = useMemo(
+    () => `${visibleAnnotationsKey(visible)}|${visible.map((a) => `${a.color ?? ""}:${a.style ?? ""}`).join(",")}`,
+    [visible],
+  );
 
   const byCfi = useMemo(() => groupBy(visible, (a) => a.cfi), [visible]);
   const repliesByAnnId = useMemo(() => groupBy(replies, (r) => r.annotation_id), [replies]);
@@ -736,8 +854,8 @@ function Reader() {
     const prev = drawnRef.current;
     const next = new Map<string, string>();
     for (const [cfi, list] of byCfiRef.current) {
-      // Signature tracks owner + count so we only redraw CFIs that actually changed
-      const sig = `${list[0].reader_id}:${list.length}`;
+      // Signature tracks owner, count, color, and style so we only redraw CFIs that actually changed
+      const sig = `${list[0].reader_id}:${list.length}:${list[0].color ?? ""}:${list[0].style ?? ""}`;
       next.set(cfi, sig);
       if (prev.get(cfi) !== sig) {
         view.addAnnotation({ value: cfi }).catch?.(() => {});
@@ -755,9 +873,17 @@ function Reader() {
   async function createAnnotation({
     note,
     emoji,
+    color = hlColor,
+    style = hlStyle,
+    tags,
+    doodle,
   }: {
     note?: string;
     emoji?: string;
+    color?: string;
+    style?: HighlightStyle;
+    tags?: string[];
+    doodle?: InkStroke[];
   }) {
     haptic("success");
     const view = viewRef.current;
@@ -776,21 +902,166 @@ function Reader() {
     view.deselect();
     setSelection(null);
     setComposer(false);
-    const { data, error } = await supabase
-      .from("annotations")
-      .insert(row)
-      .select()
-      .single();
-    if (error)
+    const { data, error } = await insertAnnotationResilient<Annotation>(row, {
+      color,
+      style,
+      tags: tags?.length ? tags : null,
+      doodle: doodle?.length ? doodle : null,
+    });
+    if (error || !data)
       return toast(isOffline() ? "You’re offline. Try again when connected." : "Couldn’t save");
     setAnns((all) => [
       ...all.filter((x) => x.id !== data.id),
-      data as Annotation,
+      data,
     ]);
   }
 
-  // Bookmarks on the page you're looking at
+  // Bookmarks, stickies, and doodles on the page you're looking at
   const pageCfi = loc?.cfi;
+  const currentPageKey = useMemo(() => {
+    if (!pageCfi) return "";
+    try {
+      return collapse(pageCfi);
+    } catch {
+      return pageCfi;
+    }
+  }, [pageCfi]);
+
+  const pageStickies = useMemo(
+    () => (pageCfi ? visibleStickies.filter((s) => s.cfi && onPage(s.cfi, pageCfi)) : []),
+    [visibleStickies, pageCfi],
+  );
+  const pageMyStrokes = useMemo(
+    () =>
+      pageCfi && me
+        ? visibleDoodles
+            .filter((d) => d.reader_id === me.id && d.cfi && onPage(d.cfi, pageCfi))
+            .flatMap((d) => d.strokes)
+        : [],
+    [visibleDoodles, pageCfi, me],
+  );
+  const pagePartnerStrokes = useMemo(
+    () =>
+      pageCfi && me
+        ? visibleDoodles
+            .filter((d) => d.reader_id !== me.id && d.cfi && onPage(d.cfi, pageCfi))
+            .flatMap((d) => d.strokes)
+        : [],
+    [visibleDoodles, pageCfi, me],
+  );
+
+  const commitBookStrokes = useCallback(
+    (cfi: string, fraction: number, nextStrokes: InkStroke[], recordHistory = true) => {
+      if (!me || !cfi) return;
+      const existing = doodlesRef.current.find(
+        (d) => d.reader_id === me.id && (d.cfi === cfi || (locRef.current?.cfi && d.cfi && onPage(d.cfi, locRef.current.cfi))),
+      );
+      const targetCfi = existing?.cfi ?? cfi;
+      if (recordHistory) {
+        setUndoStack((u) => [...u.slice(-24), { cfi: targetCfi, fraction, strokes: existing?.strokes ?? [] }]);
+        setRedoStack([]);
+      }
+      if (nextStrokes.length === 0) {
+        setDoodles((all) => all.filter((d) => !(d.reader_id === me.id && d.cfi === targetCfi)));
+      } else {
+        const optimistic: PageDoodle = existing
+          ? { ...existing, strokes: nextStrokes, updated_at: new Date().toISOString() }
+          : {
+              id: `temp-${targetCfi}`,
+              reader_id: me.id,
+              book_id: id,
+              paper_id: null,
+              cfi: targetCfi,
+              page: null,
+              fraction,
+              strokes: nextStrokes,
+              updated_at: new Date().toISOString(),
+            };
+        setDoodles((all) => [
+          ...all.filter((d) => !(d.reader_id === me.id && d.cfi === targetCfi)),
+          optimistic,
+        ]);
+      }
+      upsertPageDoodle({
+        id: existing && !existing.id.startsWith("temp-") ? existing.id : undefined,
+        reader_id: me.id,
+        book_id: id,
+        cfi: targetCfi,
+        fraction,
+        strokes: nextStrokes,
+      }).then((saved) => {
+        if (!saved) return;
+        setDoodles((all) => [
+          ...all.filter((d) => !(d.reader_id === me.id && d.cfi === targetCfi) && d.id !== saved.id),
+          saved,
+        ]);
+      });
+    },
+    [id, me],
+  );
+
+  const handleBookUndo = useCallback(() => {
+    if (!undoStack.length || !me) return;
+    const prev = undoStack[undoStack.length - 1];
+    const current = doodlesRef.current.find((d) => d.reader_id === me.id && d.cfi === prev.cfi);
+    setUndoStack((u) => u.slice(0, -1));
+    setRedoStack((r) => [...r, { cfi: prev.cfi, fraction: prev.fraction, strokes: current?.strokes ?? [] }]);
+    commitBookStrokes(prev.cfi, prev.fraction, prev.strokes, false);
+  }, [undoStack, me, commitBookStrokes]);
+
+  const handleBookRedo = useCallback(() => {
+    if (!redoStack.length || !me) return;
+    const next = redoStack[redoStack.length - 1];
+    const current = doodlesRef.current.find((d) => d.reader_id === me.id && d.cfi === next.cfi);
+    setRedoStack((r) => r.slice(0, -1));
+    setUndoStack((u) => [...u, { cfi: next.cfi, fraction: next.fraction, strokes: current?.strokes ?? [] }]);
+    commitBookStrokes(next.cfi, next.fraction, next.strokes, false);
+  }, [redoStack, me, commitBookStrokes]);
+
+  const totalNotesBadge = visible.length + visibleStickies.length;
+  const notesQ = notesQuery.trim().toLowerCase();
+  const filteredAnns = useMemo(
+    () =>
+      visible.filter(
+        (a) =>
+          !notesQ ||
+          a.quote.toLowerCase().includes(notesQ) ||
+          (a.note ?? "").toLowerCase().includes(notesQ) ||
+          (a.tags ?? []).some((t) => t.toLowerCase().includes(notesQ)),
+      ),
+    [visible, notesQ],
+  );
+  const filteredStickies = useMemo(
+    () => visibleStickies.filter((s) => !notesQ || s.body.toLowerCase().includes(notesQ)),
+    [visibleStickies, notesQ],
+  );
+
+  const exportMarkdown = () => {
+    if (!book) return;
+    const md = formatNotesAsMarkdown({
+      title: book.title,
+      subtitle: book.author,
+      highlights: visible.map((a) => ({
+        quote: a.quote,
+        note: a.note,
+        emoji: a.emoji,
+        tags: a.tags,
+        where: a.chapter ?? pct(a.fraction),
+        author: nameOf(a.reader_id),
+        doodle: a.doodle,
+      })),
+      stickies: visibleStickies.map((s) => ({
+        body: s.body,
+        emoji: s.emoji,
+        where: pct(s.fraction),
+        author: nameOf(s.reader_id),
+        doodle: s.doodle,
+      })),
+    });
+    navigator.clipboard?.writeText(md);
+    haptic("success");
+    toast("Copied notes as Markdown");
+  };
   const pageBookmarks = useMemo(() => {
     if (!pageCfi) return [];
     try {
@@ -910,6 +1181,44 @@ function Reader() {
         style={{ top: "env(safe-area-inset-top)", bottom: "env(safe-area-inset-bottom)", colorScheme: "light" }}
       />
 
+      {/* Page doodles & pinned sticky notes anchored to the current EPUB page */}
+      {status === "ready" && currentPageKey && (
+        <div
+          className="pointer-events-none absolute inset-x-0 z-10"
+          style={{ top: "env(safe-area-inset-top)", bottom: "env(safe-area-inset-bottom)" }}
+        >
+          <DoodleOverlay
+            strokes={pageMyStrokes}
+            partnerStrokes={pagePartnerStrokes}
+            active={studioActive && studioTool !== "sticky"}
+            tool={studioTool === "sticky" ? "pen" : studioTool}
+            color={inkColor}
+            size={inkSize}
+            dark={prefs.theme === "night"}
+            onChange={(next) => commitBookStrokes(currentPageKey, loc?.fraction ?? 0, next)}
+          />
+          <StickyNoteLayer
+            stickies={pageStickies}
+            meId={me.id}
+            colorOf={colorOf}
+            placing={studioActive && studioTool === "sticky"}
+            dark={prefs.theme === "night"}
+            onPlaceAt={(x, y) => {
+              setEditingSticky(null);
+              setDraftStickyPos({ cfi: currentPageKey, x, y, fraction: loc?.fraction ?? 0 });
+            }}
+            onOpen={(s) => {
+              setDraftStickyPos(null);
+              setEditingSticky(s);
+            }}
+            onMove={(stickyId, x, y) => {
+              setStickies((all) => all.map((s) => (s.id === stickyId ? { ...s, x, y } : s)));
+              void updateStickyNote(stickyId, { x, y });
+            }}
+          />
+        </div>
+      )}
+
       {status === "loading" && (
         // covers the book while it opens, so the first page doesn't show through
         <div className="absolute inset-0 z-10 grid place-items-center" style={{ background: theme.bg }}>
@@ -1014,6 +1323,23 @@ function Reader() {
                 </p>
               </div>
               <button
+                onClick={() => {
+                  haptic("tap");
+                  viewRef.current?.deselect();
+                  setSelection(null);
+                  setChrome(false);
+                  setStudioActive((a) => !a);
+                }}
+                className={`grid size-10 shrink-0 place-items-center rounded-full transition-[background-color,transform] duration-150 active:scale-90 ${
+                  studioActive ? "bg-lemon text-on-lemon" : ""
+                }`}
+                aria-label={studioActive ? "Finish annotating" : "Doodle, highlight & sticky notes"}
+                title="Doodle, highlight & sticky notes"
+                aria-pressed={studioActive}
+              >
+                <PenToolIcon className="size-4.5" />
+              </button>
+              <button
                 onClick={toggleBookmark}
                 className="grid size-10 shrink-0 place-items-center rounded-full"
                 aria-label={
@@ -1082,12 +1408,21 @@ function Reader() {
                 onPartner={() => partnerPos && jumpTo(partnerPos.cfi)}
                 muted={theme.muted}
               />
-              <div className="mt-2 grid grid-cols-4 text-[10.5px]">
+              <div className="mt-2 grid grid-cols-5 text-[10.5px]">
                 <ChromeButton icon={ListIcon} label="Contents" onClick={() => setPanel("toc")} />
                 <ChromeButton
                   icon={MessageSquareQuoteIcon}
-                  label={visible.length ? `Notes · ${visible.length}` : "Notes"}
+                  label={totalNotesBadge ? `Notes · ${totalNotesBadge}` : "Notes"}
                   onClick={() => setPanel("notes")}
+                />
+                <ChromeButton
+                  icon={PenToolIcon}
+                  label="Markup"
+                  onClick={() => {
+                    haptic("tap");
+                    setChrome(false);
+                    setStudioActive(true);
+                  }}
                 />
                 <ChromeButton
                   icon={LocateFixedIcon}
@@ -1173,59 +1508,138 @@ function Reader() {
         </button>
       )}
 
+      {/* Markup studio dock: Pen, Doodle Highlighter, Sticky Note, Eraser */}
+      {status === "ready" && studioActive && (
+        <InkToolbar
+          tool={studioTool}
+          onToolChange={setStudioTool}
+          color={inkColor}
+          onColorChange={setInkColor}
+          stickyColor={stickyColor}
+          onStickyColorChange={setStickyColor}
+          size={inkSize}
+          onSizeChange={setInkSize}
+          canUndo={undoStack.length > 0}
+          canRedo={redoStack.length > 0}
+          hasStrokes={pageMyStrokes.length > 0}
+          onUndo={handleBookUndo}
+          onRedo={handleBookRedo}
+          onClear={() => {
+            if (!currentPageKey) return;
+            commitBookStrokes(currentPageKey, loc?.fraction ?? 0, [], true);
+            toast("Page doodles cleared");
+          }}
+          onDone={() => setStudioActive(false)}
+          dark={prefs.theme === "night"}
+          hint={
+            studioTool === "sticky"
+              ? "Tap anywhere on the page to place a sticky note"
+              : studioTool === "highlighter"
+                ? "Draw freely to doodle-highlight"
+                : undefined
+          }
+        />
+      )}
+
       {/* Selection actions */}
-      {selection && !composer && (
-        <div
-          className={`sheet-in absolute inset-x-3 z-30 mx-auto max-w-md rounded-[28px] p-2.5 ${g}`}
-          style={{ bottom: "calc(env(safe-area-inset-bottom) + 12px)", color: theme.fg }}
-          onPointerDown={(e) => e.preventDefault()}
-        >
-          <div className="flex justify-between px-1">
-            {EMOJI.map((e) => (
-              <button
-                key={e}
-                onClick={() => createAnnotation({ emoji: e })}
-                className="grid size-11 place-items-center rounded-full text-2xl transition-transform active:scale-90"
-              >
-                {e}
-              </button>
-            ))}
-          </div>
-          <div className="mt-1.5 grid grid-cols-3 gap-1.5 text-sm font-semibold">
-            <button
-              onClick={() => createAnnotation({})}
-              className="flex h-11 items-center justify-center gap-1.5 rounded-full transition-transform duration-150 ease-out active:scale-[0.97]"
-              style={{ background: me.color + "55" }}
-            >
-              <HighlighterIcon className="size-4" /> Highlight
-            </button>
-            <button
-              onClick={() => setComposer(true)}
-              className="flex h-11 items-center justify-center gap-1.5 rounded-full bg-lemon text-on-lemon transition-[transform,filter] duration-150 ease-out hover:brightness-[0.97] active:scale-[0.97]"
-            >
-              <PenLineIcon className="size-4" /> Note
-            </button>
-            <button
-              onClick={() => {
-                navigator.clipboard?.writeText(selection.text);
-                viewRef.current?.deselect();
-                setSelection(null);
-                toast("Copied");
-              }}
-              className="flex h-11 items-center justify-center gap-1.5 rounded-full transition-transform duration-150 ease-out active:scale-[0.97]"
-              style={{ background: "rgba(127,127,127,.14)" }}
-            >
-              <CopyIcon className="size-4" /> Copy
-            </button>
-          </div>
-        </div>
+      {selection && !composer && !studioActive && (
+        <HighlightActionBar
+          className={`sheet-in absolute ${g}`}
+          inlineStyle={{ bottom: "calc(env(safe-area-inset-bottom) + 12px)", color: theme.fg }}
+          color={hlColor}
+          style={hlStyle}
+          onColorChange={setHlColor}
+          onStyleChange={setHlStyle}
+          onHighlight={() => createAnnotation({ color: hlColor, style: hlStyle })}
+          onEmoji={(emoji) => createAnnotation({ emoji, color: hlColor, style: hlStyle })}
+          onNote={() => setComposer(true)}
+          onSticky={() => {
+            const view = viewRef.current;
+            const s = selection;
+            if (!view || !s) return;
+            const cfi = view.getCFI(s.index, s.range);
+            const fraction = rangeFraction(view, s.index, s.range);
+            view.deselect();
+            setSelection(null);
+            setEditingSticky(null);
+            setDraftStickyPos({
+              cfi,
+              x: 0.78,
+              y: 0.28,
+              fraction,
+              initialBody: `“${s.text.slice(0, 140)}”\n`,
+            });
+          }}
+          onCopy={() => {
+            navigator.clipboard?.writeText(selection.text);
+            viewRef.current?.deselect();
+            setSelection(null);
+            toast("Copied");
+          }}
+        />
       )}
 
       <NoteComposer
         open={composer && !!selection}
         quote={selection?.text ?? ""}
+        initialColor={hlColor}
+        initialStyle={hlStyle}
+        tone={prefs.theme === "night" ? "dark" : "light"}
         onCancel={() => setComposer(false)}
-        onSave={(note, emoji) => createAnnotation({ note, emoji })}
+        onSave={(draft) => {
+          setHlColor(draft.color);
+          setHlStyle(draft.style);
+          createAnnotation(draft);
+        }}
+      />
+
+      {/* Sticky note create / edit / view sheet */}
+      <StickyNoteEditor
+        open={!!editingSticky || !!draftStickyPos}
+        sticky={editingSticky}
+        defaultColor={stickyColor}
+        initialBody={draftStickyPos?.initialBody ?? ""}
+        readOnly={!!editingSticky && editingSticky.reader_id !== me.id}
+        authorName={editingSticky ? nameOf(editingSticky.reader_id) : undefined}
+        authorColor={editingSticky ? colorOf(editingSticky.reader_id) : undefined}
+        tone={prefs.theme === "night" ? "dark" : "light"}
+        onClose={() => {
+          setEditingSticky(null);
+          setDraftStickyPos(null);
+        }}
+        onSave={async (data) => {
+          setStickyColor(data.color);
+          if (editingSticky) {
+            const updated = await updateStickyNote(editingSticky.id, data);
+            if (updated) setStickies((all) => all.map((s) => (s.id === updated.id ? updated : s)));
+            setEditingSticky(null);
+            toast("Sticky updated");
+          } else if (draftStickyPos) {
+            const created = await createStickyNote({
+              reader_id: me.id,
+              book_id: id,
+              cfi: draftStickyPos.cfi,
+              x: draftStickyPos.x,
+              y: draftStickyPos.y,
+              fraction: draftStickyPos.fraction,
+              ...data,
+            });
+            setStickies((all) => [created, ...all.filter((s) => s.id !== created.id)]);
+            setDraftStickyPos(null);
+            toast("Sticky note pinned");
+          }
+        }}
+        onDelete={
+          editingSticky
+            ? async () => {
+                const targetId = editingSticky.id;
+                setEditingSticky(null);
+                setStickies((all) => all.filter((s) => s.id !== targetId));
+                await deleteStickyNote(targetId);
+                toast("Sticky removed");
+              }
+            : undefined
+        }
       />
 
       {/* A highlight was tapped */}
@@ -1237,6 +1651,7 @@ function Reader() {
             meId={me.id}
             colorOf={colorOf}
             nameOf={nameOf}
+            dark={prefs.theme === "night"}
             onDeleted={(annId) => {
               setAnns((all) => all.filter((x) => x.id !== annId));
               if (openList.length <= 1) setOpenCfi(null);
@@ -1258,57 +1673,176 @@ function Reader() {
 
       <QuoteCard annotation={cardFor} book={book} me={me} partner={partner} onClose={() => setCardFor(null)} />
 
-      <Sheet open={panel === "notes"} onClose={() => setPanel(null)} title="Notes" tone={prefs.theme === "night" ? "dark" : "light"}>
-        {visible.length === 0 && (
-          <p className="text-sm opacity-70">Select text to highlight</p>
-        )}
-        <div className="space-y-3">
-          {visible.map((a) => (
-            <div key={a.id} className="relative">
+      <Sheet
+        open={panel === "notes"}
+        onClose={() => setPanel(null)}
+        tone={prefs.theme === "night" ? "dark" : "light"}
+        title={
+          <div className="flex items-center justify-between gap-2">
+            <span>Notes</span>
+            <div className="flex items-center gap-1.5">
               <button
+                type="button"
                 onClick={() => {
-                  jumpTo(a.cfi);
-                  setTimeout(() => setOpenCfi(a.cfi), 450);
+                  setPanel(null);
+                  if (!currentPageKey) return;
+                  setEditingSticky(null);
+                  setDraftStickyPos({ cfi: currentPageKey, x: 0.78, y: 0.25, fraction: loc?.fraction ?? 0 });
                 }}
-                className={`block w-full rounded-2xl p-3 text-left ${a.reader_id === me.id ? "pr-12" : ""}`}
-                style={{ background: "rgba(127,127,127,.08)" }}
+                className="flex items-center gap-1 rounded-full bg-lemon px-2.5 py-1 font-sans text-xs font-semibold text-on-lemon active:scale-95"
               >
-                <div className="flex items-center gap-2 text-xs opacity-70">
-                  <BotHead color={colorOf(a.reader_id)} size={18} />
-                  <span className="min-w-0 truncate tabular-nums">{nameOf(a.reader_id)} · {a.chapter ?? pct(a.fraction)}</span>
-                  {a.emoji && (
-                    <span className="ml-auto shrink-0 text-base">{a.emoji}</span>
-                  )}
-                </div>
-                <p className="mt-1.5 line-clamp-3 font-serif text-[15px] italic leading-snug break-words [overflow-wrap:anywhere]">
-                  “{a.quote}”
-                </p>
-                {a.note && <p className="mt-1.5 line-clamp-3 text-sm break-words [overflow-wrap:anywhere]">{a.note}</p>}
-                {(replyCountByAnnId.get(a.id) ?? 0) > 0 && (
-                  <p className="mt-1 text-xs tabular-nums opacity-60">💬 {replyCountByAnnId.get(a.id)}</p>
-                )}
+                <StickyNoteIcon className="size-3.5" /> Sticky
               </button>
-              {a.reader_id === me.id && (
-                <ConfirmButton
-                  ariaLabel="Delete highlight"
-                  confirmLabel="Delete?"
-                  className="absolute top-2 right-2 grid h-8 min-w-8 place-items-center rounded-full px-2 text-xs font-semibold opacity-70"
-                  onConfirm={async () => {
-                    const { error } = await supabase
-                      .from("annotations")
-                      .delete()
-                      .eq("id", a.id);
-                    if (error)
-                      return toast(isOffline() ? "You’re offline" : "Couldn’t delete");
-                    setAnns((all) => all.filter((x) => x.id !== a.id));
-                    toast("Deleted");
-                  }}
+              {totalNotesBadge > 0 && (
+                <button
+                  type="button"
+                  onClick={exportMarkdown}
+                  className="flex items-center gap-1 rounded-full px-2.5 py-1 font-sans text-xs font-medium active:scale-95"
+                  style={{ background: "rgba(127,127,127,0.14)" }}
                 >
-                  <Trash2Icon className="size-4" />
-                </ConfirmButton>
+                  <CopyIcon className="size-3" /> Markdown
+                </button>
               )}
             </div>
-          ))}
+          </div>
+        }
+      >
+        <div className="mb-3 space-y-2">
+          {totalNotesBadge > 0 && (
+            <div className="relative">
+              <SearchIcon className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 opacity-45" />
+              <input
+                value={notesQuery}
+                onChange={(e) => setNotesQuery(e.target.value)}
+                placeholder="Search notes, quotes, tags…"
+                className="w-full rounded-full border border-current/15 bg-transparent py-2 pr-3 pl-9 text-sm outline-none focus:border-lemon-deep"
+              />
+            </div>
+          )}
+          <div className="flex gap-1.5 text-xs font-medium">
+            {(
+              [
+                ["all", `All · ${totalNotesBadge}`],
+                ["highlights", `Highlights · ${visible.length}`],
+                ["stickies", `Stickies · ${visibleStickies.length}`],
+              ] as const
+            ).map(([key, label]) => (
+              <button
+                key={key}
+                type="button"
+                onClick={() => setNotesFilter(key)}
+                className={`rounded-full px-3 py-1.5 transition-colors ${
+                  notesFilter === key ? "bg-lemon font-semibold text-on-lemon" : "opacity-70"
+                }`}
+                style={{ background: notesFilter === key ? undefined : "rgba(127,127,127,0.12)" }}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        {totalNotesBadge === 0 && (
+          <p className="py-4 text-center text-sm opacity-70">
+            Select text to highlight, or tap Markup to doodle & drop sticky notes.
+          </p>
+        )}
+
+        <div className="space-y-3">
+          {notesFilter !== "highlights" &&
+            filteredStickies.map((s) => (
+              <StickyNoteCard
+                key={s.id}
+                sticky={s}
+                isMine={s.reader_id === me.id}
+                authorName={nameOf(s.reader_id)}
+                authorColor={colorOf(s.reader_id)}
+                sourceLabel={pct(s.fraction)}
+                dark={prefs.theme === "night"}
+                onOpen={() => {
+                  if (s.cfi) jumpTo(s.cfi);
+                  else setPanel(null);
+                  setTimeout(() => setEditingSticky(s), 350);
+                }}
+                onToggleCheck={async (nextBody) => {
+                  const updated = await updateStickyNote(s.id, { body: nextBody });
+                  if (updated) setStickies((all) => all.map((x) => (x.id === updated.id ? updated : x)));
+                }}
+                onTogglePin={async () => {
+                  const updated = await updateStickyNote(s.id, { pinned: !s.pinned });
+                  if (updated) setStickies((all) => all.map((x) => (x.id === updated.id ? updated : x)));
+                }}
+              />
+            ))}
+
+          {notesFilter !== "stickies" &&
+            filteredAnns.map((a) => {
+              const swatch = resolveHighlightColor(a.color, colorOf(a.reader_id));
+              return (
+                <div key={a.id} className="relative">
+                  <button
+                    onClick={() => {
+                      jumpTo(a.cfi);
+                      setTimeout(() => setOpenCfi(a.cfi), 450);
+                    }}
+                    className={`block w-full rounded-2xl p-3 text-left ${a.reader_id === me.id ? "pr-12" : ""}`}
+                    style={{ background: "rgba(127,127,127,.08)" }}
+                  >
+                    <div className="flex items-center gap-2 text-xs opacity-70">
+                      <span className="size-2.5 shrink-0 rounded-full" style={{ background: swatch }} />
+                      <BotHead color={colorOf(a.reader_id)} size={18} />
+                      <span className="min-w-0 truncate tabular-nums">{nameOf(a.reader_id)} · {a.chapter ?? pct(a.fraction)}</span>
+                      {a.emoji && (
+                        <span className="ml-auto shrink-0 text-base">{a.emoji}</span>
+                      )}
+                    </div>
+                    <p
+                      className="mt-1.5 line-clamp-3 border-l-2 pl-2.5 font-serif text-[15px] italic leading-snug break-words [overflow-wrap:anywhere]"
+                      style={{ borderColor: swatch }}
+                    >
+                      “{a.quote}”
+                    </p>
+                    {a.note && <p className="mt-1.5 line-clamp-3 text-sm break-words [overflow-wrap:anywhere]">{a.note}</p>}
+                    {a.doodle && a.doodle.length > 0 && (
+                      <div className="mt-2 h-20 overflow-hidden rounded-xl border border-current/10 bg-white/40 dark:bg-black/20">
+                        <DoodleSvg strokes={a.doodle} aspect={0.35} dark={prefs.theme === "night"} />
+                      </div>
+                    )}
+                    {a.tags && a.tags.length > 0 && (
+                      <div className="mt-1.5 flex flex-wrap gap-1">
+                        {a.tags.map((t) => (
+                          <span key={t} className="rounded-full bg-lemon/30 px-2 py-0.5 text-[10.5px] font-medium">
+                            #{t}
+                          </span>
+                        ))}
+                      </div>
+                    )}
+                    {(replyCountByAnnId.get(a.id) ?? 0) > 0 && (
+                      <p className="mt-1 text-xs tabular-nums opacity-60">💬 {replyCountByAnnId.get(a.id)}</p>
+                    )}
+                  </button>
+                  {a.reader_id === me.id && (
+                    <ConfirmButton
+                      ariaLabel="Delete highlight"
+                      confirmLabel="Delete?"
+                      className="absolute top-2 right-2 grid h-8 min-w-8 place-items-center rounded-full px-2 text-xs font-semibold opacity-70"
+                      onConfirm={async () => {
+                        const { error } = await supabase
+                          .from("annotations")
+                          .delete()
+                          .eq("id", a.id);
+                        if (error)
+                          return toast(isOffline() ? "You’re offline" : "Couldn’t delete");
+                        setAnns((all) => all.filter((x) => x.id !== a.id));
+                        toast("Deleted");
+                      }}
+                    >
+                      <Trash2Icon className="size-4" />
+                    </ConfirmButton>
+                  )}
+                </div>
+              );
+            })}
         </div>
         {lockedCount > 0 && (
           <p className="mt-4 rounded-2xl bg-lemon/20 p-3 text-center text-sm">🔒 {lockedCount} more from {partner.name} ahead</p>

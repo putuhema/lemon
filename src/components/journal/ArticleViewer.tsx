@@ -4,6 +4,10 @@ import { forwardRef, useCallback, useEffect, useImperativeHandle, useLayoutEffec
 import { ExternalLinkIcon } from "lucide-react";
 import type { PaperNote } from "@/lib/types";
 import { selectionOffsetsFromTextNodes, wrapRangesIndexed } from "@/lib/articleHighlights";
+import { resolveHighlightColor, resolveHighlightStyle } from "@/lib/notetaking";
+import { isDark } from "@/lib/theme";
+import { DoodleOverlay } from "@/components/DoodleCanvas";
+import { StickyNoteLayer } from "@/components/StickyNoteLayer";
 import type { PaperViewerHandle, PaperViewerProps } from "./types";
 
 type Props = PaperViewerProps & {
@@ -64,13 +68,24 @@ export const ArticleViewer = forwardRef<PaperViewerHandle, Props>(function Artic
     sourceUrl,
     zoom,
     onZoomChange,
+    meId,
     notes,
+    stickies,
+    doodles,
+    studioActive,
+    studioTool,
+    inkColor,
+    inkSize,
     colorOf,
     initial,
     partner,
     onProgress,
     onSelect,
     onNoteTap,
+    onStrokesChange,
+    onPlaceSticky,
+    onOpenSticky,
+    onMoveSticky,
   },
   ref,
 ) {
@@ -225,16 +240,20 @@ export const ArticleViewer = forwardRef<PaperViewerHandle, Props>(function Artic
     for (let i = 0; i < notes.length; i++) {
       const n = notes[i];
       if (n.start_offset == null || n.end_offset == null) continue;
-      const hlColor = `${colorOf(n.reader_id)}59`;
-      const badge = n.note || n.emoji ? (n.emoji ?? "💬") : undefined;
+      const baseColor = resolveHighlightColor(n.color, colorOf(n.reader_id));
+      const hlColor = `${baseColor}59`;
+      const hlStyle = resolveHighlightStyle(n.style);
+      const badge = n.note || n.emoji || n.doodle?.length ? (n.emoji ?? (n.doodle?.length ? "✏️" : "💬")) : undefined;
       ranges.push({
         start: n.start_offset,
         end: n.end_offset,
         make: () => {
           const el = document.createElement("mark");
           el.dataset.note = n.id;
+          el.dataset.style = hlStyle;
           el.className = "paper-hl";
           el.style.setProperty("--hl", hlColor);
+          el.style.setProperty("--hl-solid", baseColor);
           return el;
         },
         onWrapped: (parts) => {
@@ -250,6 +269,7 @@ export const ArticleViewer = forwardRef<PaperViewerHandle, Props>(function Artic
 
   // Tapping a highlight: every note on that spot (highlights can overlap)
   function onClick(event: React.MouseEvent) {
+    if (studioActive) return;
     const selection = window.getSelection();
     if (selection && !selection.isCollapsed) return;
     const ids = new Set<string>();
@@ -311,6 +331,15 @@ export const ArticleViewer = forwardRef<PaperViewerHandle, Props>(function Artic
   }, []);
 
   const scale = 1 + (zoom - 1) * 0.5;
+  const dark = typeof document !== "undefined" && isDark();
+  const myStrokes = useMemo(
+    () => doodles.filter((d) => d.reader_id === meId).flatMap((d) => d.strokes),
+    [doodles, meId],
+  );
+  const partnerStrokes = useMemo(
+    () => doodles.filter((d) => d.reader_id !== meId).flatMap((d) => d.strokes),
+    [doodles, meId],
+  );
 
   return (
     <div
@@ -345,6 +374,32 @@ export const ArticleViewer = forwardRef<PaperViewerHandle, Props>(function Artic
           style={{ fontSize: `${18 * scale}px` }}
           dangerouslySetInnerHTML={body}
         />
+
+        {/* Freehand doodle & doodle-highlighter overlay anchored to the article */}
+        <DoodleOverlay
+          strokes={myStrokes}
+          partnerStrokes={partnerStrokes}
+          active={studioActive && studioTool !== "sticky"}
+          tool={studioTool === "sticky" ? "pen" : studioTool}
+          color={inkColor}
+          size={inkSize}
+          dark={dark}
+          onChange={(next) => onStrokesChange(1, 0, next)}
+          className="z-[4]"
+        />
+
+        {/* Pinned sticky notes anchored to the article */}
+        <StickyNoteLayer
+          stickies={stickies}
+          meId={meId}
+          colorOf={colorOf}
+          placing={studioActive && studioTool === "sticky"}
+          dark={dark}
+          onPlaceAt={(x, y) => onPlaceSticky(1, x, y, y)}
+          onOpen={onOpenSticky}
+          onMove={onMoveSticky}
+        />
+
         {partner && (
           <span
             className="pointer-events-none absolute -right-1 z-[3] flex max-w-[140px] -translate-y-1/2 items-center gap-1 rounded-l-full bg-paper py-0.5 pr-1.5 pl-2 text-[11px] font-medium ring-1 ring-ink/10 sm:right-1"
