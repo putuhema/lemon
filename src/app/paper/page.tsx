@@ -354,7 +354,7 @@ function PaperReader({ id, join, noteId }: { id: string; join: boolean; noteId: 
   return (
     <main className="fixed inset-0 flex flex-col bg-cream">
       {/* Header */}
-      <header className="pointer-events-none fixed inset-x-0 top-0 z-30 px-3 pt-[calc(env(safe-area-inset-top)+8px)]">
+      <header className="pointer-events-none fixed inset-x-0 top-0 z-30 px-safe pt-[calc(env(safe-area-inset-top)+8px)]">
         <div className={`pointer-events-auto mx-auto flex h-12 max-w-2xl items-center gap-1 rounded-full pr-1.5 pl-1.5 ${glass}`}>
           <Link
             href="/reading?tab=journals"

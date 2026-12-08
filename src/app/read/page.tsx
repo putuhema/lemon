@@ -1077,7 +1077,7 @@ function Reader() {
         <>
           <header
             inert={!chrome}
-            className={`pointer-events-none absolute inset-x-0 top-0 z-20 px-3 pt-[calc(env(safe-area-inset-top)+8px)] transition-[translate,opacity] duration-300 ease-out ${
+            className={`pointer-events-none absolute inset-x-0 top-0 z-20 px-safe pt-[calc(env(safe-area-inset-top)+8px)] transition-[translate,opacity] duration-300 ease-out ${
               chrome ? "" : "-translate-y-[120%] opacity-0"
             }`}
           >
@@ -1149,7 +1149,7 @@ function Reader() {
 
           <div
             inert={!chrome}
-            className={`pointer-events-none absolute inset-x-0 bottom-0 z-20 flex justify-center px-3 pb-[calc(env(safe-area-inset-bottom)+12px)] transition-[translate,opacity] duration-300 ease-out ${
+            className={`pointer-events-none absolute inset-x-0 bottom-0 z-20 flex justify-center px-safe pb-[calc(env(safe-area-inset-bottom)+12px)] transition-[translate,opacity] duration-300 ease-out ${
               chrome ? "" : "translate-y-[120%] opacity-0"
             }`}
           >
@@ -1530,7 +1530,7 @@ function Reader() {
                 </button>
                 <button
                   aria-label="Remove bookmark"
-                  className="grid size-8 shrink-0 place-items-center rounded-full opacity-50"
+                  className="-mr-1 grid size-10 shrink-0 place-items-center rounded-full opacity-50 active:bg-ink/5"
                   onClick={async () => {
                     setBookmarks((all) => all.filter((x) => x.id !== b.id));
                     await supabase.from("bookmarks").delete().eq("id", b.id);

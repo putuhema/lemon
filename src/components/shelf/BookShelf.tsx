@@ -200,7 +200,7 @@ export function BookShelf() {
                   </Link>
                   <button
                     onClick={() => setMenuBook(b)}
-                    className="-mr-1 shrink-0 rounded-full px-1.5 text-lg leading-none text-muted"
+                    className="-mt-1.5 -mr-2 grid size-10 shrink-0 place-items-center rounded-full text-lg leading-none text-muted active:bg-ink/5"
                     aria-label="Book options"
                   >
                     ⋯

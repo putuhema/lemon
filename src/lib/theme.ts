@@ -24,4 +24,4 @@ export function setThemePref(pref: ThemePref) {
 }
 
 /** Runs before the page paints, so dark mode never flashes light first. */
-export const THEME_SCRIPT = `(function(){try{var p=localStorage.getItem("${KEY}")||"system";var d=p==="dark"||(p==="system"&&matchMedia("(prefers-color-scheme: dark)").matches);if(d)document.documentElement.classList.add("dark");document.addEventListener("DOMContentLoaded",function(){var m=document.querySelector('meta[name="theme-color"]');if(m)m.setAttribute("content",d?"${BAR.dark}":"${BAR.light}")});}catch(e){}})();`;
+export const THEME_SCRIPT = `(function(){try{var p=localStorage.getItem("${KEY}")||"system";var d=p==="dark"||(p==="system"&&matchMedia("(prefers-color-scheme: dark)").matches);if(d)document.documentElement.classList.add("dark");var sync=function(){var m=document.querySelector('meta[name="theme-color"]');if(m)m.setAttribute("content",d?"${BAR.dark}":"${BAR.light}")};sync();document.addEventListener("DOMContentLoaded",sync);}catch(e){}})();`;

@@ -39,13 +39,13 @@ export function Sheet({
     <MotionConfig reducedMotion="user">
       <AnimatePresence>
         {open && (
-          <div className="fixed inset-0 z-50 flex items-end justify-center px-2 pb-[calc(env(safe-area-inset-bottom)+8px)]">
+          <div className="fixed inset-0 z-50 flex items-end justify-center pl-[max(env(safe-area-inset-left),8px)] pr-[max(env(safe-area-inset-right),8px)] pb-[calc(env(safe-area-inset-bottom)+8px)]">
             <motion.div
               initial={{ opacity: 0 }}
               animate={{ opacity: 1 }}
               exit={{ opacity: 0 }}
               transition={{ duration: 0.2 }}
-              className={`absolute inset-0 backdrop-blur-[2px] ${dark ? "bg-black/45" : "bg-cream/70"}`}
+              className={`absolute inset-0 touch-none backdrop-blur-[2px] ${dark ? "bg-black/45" : "bg-cream/70"}`}
               onClick={onClose}
             />
             <motion.div
