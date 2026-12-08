@@ -128,7 +128,7 @@ export function JournalShelf() {
         <div className="mt-5 space-y-3">
           {adding && (
             <div className="rounded-3xl bg-paper p-4 ring-1 ring-ink/5" aria-live="polite">
-              <p className="line-clamp-2 font-serif text-[16px] font-semibold leading-snug">{adding.label}</p>
+              <p className="line-clamp-2 font-serif text-[16px] font-semibold leading-snug break-words [overflow-wrap:anywhere]">{adding.label}</p>
               <p className="mt-1 text-xs text-muted">
                 {adding.progress > 0 ? `Uploading · ${Math.round(adding.progress * 100)}%` : "Adding…"}
               </p>
@@ -152,8 +152,8 @@ export function JournalShelf() {
                     <span className="grid size-10 shrink-0 place-items-center rounded-2xl bg-lemon/30 text-ink">
                       <Icon className="size-5" strokeWidth={1.8} />
                     </span>
-                    <span className="min-w-0">
-                      <span className="line-clamp-2 font-serif text-[16px] font-semibold leading-snug">{p.title}</span>
+                    <span className="min-w-0 flex-1">
+                      <span className="line-clamp-2 font-serif text-[16px] font-semibold leading-snug break-words [overflow-wrap:anywhere]">{p.title}</span>
                       <span className="mt-0.5 block truncate text-xs text-muted">
                         {[p.kind === "pdf" ? "PDF" : "Article", p.source, p.byline].filter(Boolean).join(" · ")}
                       </span>

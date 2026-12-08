@@ -191,7 +191,7 @@ export function BookShelf() {
                 </Link>
                 <div className="mt-2.5 flex items-start gap-1">
                   <Link href={`/read?b=${b.id}`} className="min-w-0 flex-1">
-                    <p className="line-clamp-2 font-serif text-[15px] font-semibold leading-snug">{b.title}</p>
+                    <p className="line-clamp-2 font-serif text-[15px] font-semibold leading-snug break-words [overflow-wrap:anywhere]">{b.title}</p>
                     {b.author && <p className="truncate text-xs text-muted">{b.author}</p>}
                   </Link>
                   <button
@@ -295,7 +295,7 @@ export function BookShelf() {
         }}
         title="Already on your shelf"
       >
-        <p className="mb-4 text-sm text-muted">“{dupAsk?.book.title}”</p>
+        <p className="mb-4 text-sm text-muted break-words [overflow-wrap:anywhere]">“{dupAsk?.book.title}”</p>
         <div className="grid grid-cols-2 gap-2">
           <button
             className="rounded-2xl bg-ink/5 py-3.5 font-medium"
@@ -351,9 +351,9 @@ function Cover({ book, url }: { book: Book; url?: string }) {
       />
     );
   return (
-    <div className="flex aspect-[2/3] w-full flex-col justify-between rounded-xl bg-gradient-to-br from-lemon to-lemon-deep p-3">
-      <p className="font-serif text-base font-semibold leading-tight text-ink">{book.title}</p>
-      <p className="text-xs text-ink/70">{book.author}</p>
+    <div className="flex aspect-[2/3] w-full flex-col justify-between overflow-hidden rounded-xl bg-gradient-to-br from-lemon to-lemon-deep p-3">
+      <p className="line-clamp-4 font-serif text-base font-semibold leading-tight text-on-lemon break-words [overflow-wrap:anywhere]">{book.title}</p>
+      {book.author && <p className="truncate text-xs text-on-lemon/70">{book.author}</p>}
     </div>
   );
 }

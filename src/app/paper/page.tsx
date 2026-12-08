@@ -395,7 +395,7 @@ function PaperReader({ id, join, noteId }: { id: string; join: boolean; noteId: 
           <button
             onClick={() => setNotesOpen(true)}
             aria-label="Notes"
-            className="flex h-9 shrink-0 items-center gap-1 rounded-full px-2 text-xs font-semibold active:bg-ink/5"
+            className="flex h-9 shrink-0 items-center gap-1 rounded-full px-2 text-xs font-semibold tabular-nums active:bg-ink/5"
           >
             <MessageSquareQuoteIcon className="size-4.5" />
             {visible.length > 0 && visible.length}
@@ -544,13 +544,15 @@ function PaperReader({ id, join, noteId }: { id: string; join: boolean; noteId: 
               >
                 <div className="flex items-center gap-2 text-xs text-muted">
                   <BotHead color={colorOf(n.reader_id)} size={18} />
-                  {nameOf(n.reader_id)} · {n.page ? `p. ${n.page}` : pct(n.fraction)}
-                  {n.emoji && <span className="ml-auto text-base">{n.emoji}</span>}
+                  <span className="min-w-0 truncate tabular-nums">
+                    {nameOf(n.reader_id)} · {n.page ? `p. ${n.page}` : pct(n.fraction)}
+                  </span>
+                  {n.emoji && <span className="ml-auto shrink-0 text-base">{n.emoji}</span>}
                 </div>
-                <p className="mt-1.5 line-clamp-3 font-serif text-[15px] leading-snug italic">“{n.quote}”</p>
-                {n.note && <p className="mt-1.5 text-sm">{n.note}</p>}
+                <p className="mt-1.5 line-clamp-3 font-serif text-[15px] leading-snug italic break-words [overflow-wrap:anywhere]">“{n.quote}”</p>
+                {n.note && <p className="mt-1.5 line-clamp-3 text-sm break-words [overflow-wrap:anywhere]">{n.note}</p>}
                 {replies.some((r) => r.annotation_id === n.id) && (
-                  <p className="mt-1 text-xs text-muted">💬 {replies.filter((r) => r.annotation_id === n.id).length}</p>
+                  <p className="mt-1 text-xs tabular-nums text-muted">💬 {replies.filter((r) => r.annotation_id === n.id).length}</p>
                 )}
               </button>
               {n.reader_id === me.id && (

@@ -1051,7 +1051,7 @@ function Reader() {
       {status === "ready" && partnerHere && (
         <button
           onClick={() => setPanel("live")}
-          className={`absolute left-1/2 z-20 flex h-9 -translate-x-1/2 items-center gap-2 rounded-full pr-3.5 pl-1 text-xs font-medium transition-[translate,opacity] duration-300 ease-out ${g} ${
+          className={`absolute left-1/2 z-20 flex h-9 max-w-[calc(100vw-24px)] -translate-x-1/2 items-center gap-2 rounded-full pr-3.5 pl-1 text-xs font-medium transition-[translate,opacity] duration-300 ease-out ${g} ${
             chrome ? "pointer-events-none -translate-y-3 opacity-0" : ""
           }`}
           style={{
@@ -1059,14 +1059,16 @@ function Reader() {
             color: theme.fg,
           }}
         >
-          <span className="live-pulse rounded-full">
+          <span className="live-pulse shrink-0 rounded-full">
             <Avatar reader={partner} size={26} mood="reading" />
           </span>
-          {following
-            ? `Following ${partner.name}`
-            : partnerFollowingMe
-              ? `${partner.name} is following you`
-              : `${partner.name} is here`}
+          <span className="truncate">
+            {following
+              ? `Following ${partner.name}`
+              : partnerFollowingMe
+                ? `${partner.name} is following you`
+                : `${partner.name} is here`}
+          </span>
         </button>
       )}
 
@@ -1405,17 +1407,19 @@ function Reader() {
               >
                 <div className="flex items-center gap-2 text-xs opacity-70">
                   <BotHead color={colorOf(a.reader_id)} size={18} />
-                  {nameOf(a.reader_id)} · {a.chapter ?? pct(a.fraction)}
+                  <span className="min-w-0 truncate tabular-nums">
+                    {nameOf(a.reader_id)} · {a.chapter ?? pct(a.fraction)}
+                  </span>
                   {a.emoji && (
-                    <span className="ml-auto text-base">{a.emoji}</span>
+                    <span className="ml-auto shrink-0 text-base">{a.emoji}</span>
                   )}
                 </div>
-                <p className="mt-1.5 line-clamp-3 font-serif text-[15px] italic leading-snug">
+                <p className="mt-1.5 line-clamp-3 font-serif text-[15px] italic leading-snug break-words [overflow-wrap:anywhere]">
                   “{a.quote}”
                 </p>
-                {a.note && <p className="mt-1.5 text-sm">{a.note}</p>}
+                {a.note && <p className="mt-1.5 line-clamp-3 text-sm break-words [overflow-wrap:anywhere]">{a.note}</p>}
                 {replies.some((r) => r.annotation_id === a.id) && (
-                  <p className="mt-1 text-xs opacity-60">
+                  <p className="mt-1 text-xs tabular-nums opacity-60">
                     💬 {replies.filter((r) => r.annotation_id === a.id).length}
                   </p>
                 )}
@@ -1510,14 +1514,16 @@ function Reader() {
                 >
                   <p className="flex items-center gap-1.5 text-xs opacity-60">
                     <BookmarkIcon
-                      className="size-3.5"
+                      className="size-3.5 shrink-0"
                       fill={me.color}
                       stroke={me.color}
                     />
-                    {b.chapter ?? pct(b.fraction)} · {pct(b.fraction)}
+                    <span className="min-w-0 truncate tabular-nums">
+                      {b.chapter ?? pct(b.fraction)} · {pct(b.fraction)}
+                    </span>
                   </p>
                   {b.excerpt && (
-                    <p className="mt-1 line-clamp-2 font-serif text-[15px] leading-snug">
+                    <p className="mt-1 line-clamp-2 font-serif text-[15px] leading-snug break-words [overflow-wrap:anywhere]">
                       {b.excerpt}
                     </p>
                   )}
@@ -1710,7 +1716,7 @@ function ProgressTrack({
           <button
             onClick={onPartner}
             className="absolute top-1/2 z-10 -translate-x-1/2 -translate-y-[calc(50%+16px)]"
-            style={{ left: pct(partner.fraction) }}
+            style={{ left: `clamp(12px, ${pct(partner.fraction)}, calc(100% - 12px))` }}
             aria-label={`Jump to ${partner.name}`}
           >
             <BotHead color={partner.color} size={24} mood="reading" />
@@ -1740,12 +1746,12 @@ function ProgressTrack({
         />
       </div>
       <div
-        className="flex justify-between text-[11px] tabular-nums"
+        className="flex justify-between gap-3 text-[11px] tabular-nums"
         style={{ color: muted }}
       >
-        <span>You · {pct(value)}</span>
+        <span className="shrink-0">You · {pct(value)}</span>
         {partner && (
-          <span>
+          <span className="min-w-0 truncate">
             {partner.name} · {pct(partner.fraction)}
           </span>
         )}

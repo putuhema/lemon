@@ -35,17 +35,32 @@ async function svgImage(svg: SVGSVGElement) {
   }
 }
 
-/** Break text into lines that fit a width. */
+/** Break text into lines that fit a width, splitting overlong unbreakable words too. */
 function wrap(ctx: CanvasRenderingContext2D, text: string, maxWidth: number) {
   const lines: string[] = [];
   for (const para of text.split(/\n+/)) {
     let line = "";
     for (const word of para.split(/\s+/).filter(Boolean)) {
       const next = line ? `${line} ${word}` : word;
-      if (ctx.measureText(next).width > maxWidth && line) {
-        lines.push(line);
-        line = word;
-      } else line = next;
+      if (ctx.measureText(next).width <= maxWidth) {
+        line = next;
+      } else {
+        if (line) lines.push(line);
+        if (ctx.measureText(word).width <= maxWidth) {
+          line = word;
+        } else {
+          let chunk = "";
+          for (const ch of word) {
+            if (ctx.measureText(chunk + ch).width > maxWidth && chunk) {
+              lines.push(chunk);
+              chunk = ch;
+            } else {
+              chunk += ch;
+            }
+          }
+          line = chunk;
+        }
+      }
     }
     if (line) lines.push(line);
   }

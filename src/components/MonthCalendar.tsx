@@ -41,13 +41,13 @@ export function MonthCalendar({ streak, me, partner }: { streak: Streak; me: Rea
           <LemonTree streak={current} size={72} />
         </div>
         <div className="min-w-0 flex-1">
-          <p className="font-serif text-3xl leading-none font-semibold tabular-nums">
+          <p className="whitespace-nowrap font-serif text-3xl leading-none font-semibold tabular-nums">
             {current}
             <span className="ml-1 font-sans text-sm font-medium text-muted">{current === 1 ? "day" : "days"}</span>
           </p>
           <p className="mt-1 truncate text-xs text-muted">{status}</p>
         </div>
-        {best > current && <p className="shrink-0 self-start text-[11px] text-muted">Best {best}</p>}
+        {best > current && <p className="shrink-0 self-start text-[11px] text-muted tabular-nums">Best {best}</p>}
       </div>
 
       <p className="mt-5 font-serif text-[17px] font-semibold">{monthName}</p>
@@ -94,15 +94,17 @@ export function MonthCalendar({ streak, me, partner }: { streak: Streak; me: Rea
         })}
       </div>
 
-      <div className="mt-3 flex items-center justify-center gap-4 text-[11px] text-muted">
-        <span className="flex items-center gap-1.5">
-          <span className="size-3 rounded-full bg-lemon" /> Both
+      <div className="mt-3 flex flex-wrap items-center justify-center gap-x-4 gap-y-1.5 text-[11px] text-muted">
+        <span className="flex shrink-0 items-center gap-1.5">
+          <span className="size-3 shrink-0 rounded-full bg-lemon" /> Both
         </span>
-        <span className="flex items-center gap-1.5">
-          <span className="size-1.5 rounded-full" style={{ background: me.color }} /> {me.name}
+        <span className="flex min-w-0 max-w-[140px] items-center gap-1.5">
+          <span className="size-1.5 shrink-0 rounded-full" style={{ background: me.color }} />
+          <span className="truncate">{me.name}</span>
         </span>
-        <span className="flex items-center gap-1.5">
-          <span className="size-1.5 rounded-full" style={{ background: partner.color }} /> {partner.name}
+        <span className="flex min-w-0 max-w-[140px] items-center gap-1.5">
+          <span className="size-1.5 shrink-0 rounded-full" style={{ background: partner.color }} />
+          <span className="truncate">{partner.name}</span>
         </span>
       </div>
     </section>

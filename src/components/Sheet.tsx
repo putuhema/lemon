@@ -71,7 +71,7 @@ export function Sheet({
                 onPointerDown={(e) => drag.start(e)}
               >
                 <div className={`mx-auto mb-3 h-1.5 w-10 rounded-full ${dark ? "bg-white/20" : "bg-ink/15"}`} />
-                {title && <h3 className="mb-4 font-serif text-lg font-semibold leading-snug">{title}</h3>}
+                {title && <h3 className="mb-4 line-clamp-2 font-serif text-lg font-semibold leading-snug break-words [overflow-wrap:anywhere]">{title}</h3>}
               </div>
               <div className="min-h-0 overflow-y-auto overscroll-contain px-5 pb-4">{children}</div>
             </motion.div>

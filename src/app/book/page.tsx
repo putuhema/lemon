@@ -87,18 +87,18 @@ function OurBook() {
 
       <section className="flex flex-col items-center text-center">
         {cover ? (
-          <img src={cover} alt="" className="h-48 rounded-xl object-cover ring-1 ring-ink/5" />
+          <img src={cover} alt="" className="h-48 w-32 rounded-xl object-cover ring-1 ring-ink/5" />
         ) : (
-          <div className="flex h-48 w-32 items-end rounded-xl bg-gradient-to-br from-lemon to-lemon-deep p-3 text-left font-serif font-semibold">
-            {book.title}
+          <div className="flex h-48 w-32 items-end overflow-hidden rounded-xl bg-gradient-to-br from-lemon to-lemon-deep p-3 text-left font-serif font-semibold text-on-lemon">
+            <span className="line-clamp-4 break-words [overflow-wrap:anywhere]">{book.title}</span>
           </div>
         )}
         <div className="-mt-6 flex items-end gap-1">
           <BotHead color={me.color} size={56} mood={bothDone ? "happy" : "reading"} bob={bothDone} label={me.name} />
           <BotHead color={partner.color} size={56} mood={bothDone ? "love" : "reading"} bob={bothDone} label={partner.name} />
         </div>
-        <h2 className="mt-3 font-serif text-2xl font-semibold leading-tight">{book.title}</h2>
-        {book.author && <p className="text-sm text-muted">{book.author}</p>}
+        <h2 className="mt-3 max-w-full font-serif text-2xl font-semibold leading-tight break-words [overflow-wrap:anywhere]">{book.title}</h2>
+        {book.author && <p className="max-w-full truncate text-sm text-muted">{book.author}</p>}
         <p className="mt-3 rounded-full bg-paper px-4 py-1.5 text-sm ring-1 ring-ink/5">
           {bothDone ? `Finished together · ${day(finishedOn!)} · ${days} ${days === 1 ? "day" : "days"}` : `Started ${day(book.created_at)}`}
         </p>
@@ -133,9 +133,9 @@ function OurBook() {
           ["Highlights", anns.length],
           ["Replies", replies.filter((r) => anns.some((a) => a.id === r.annotation_id)).length],
         ].map(([label, n]) => (
-          <div key={label} className="rounded-2xl bg-paper py-3 ring-1 ring-ink/5">
-            <p className="font-serif text-2xl font-semibold tabular-nums">{n}</p>
-            <p className="text-xs text-muted">{label}</p>
+          <div key={label} className="min-w-0 rounded-2xl bg-paper px-2 py-3 ring-1 ring-ink/5">
+            <p className="truncate font-serif text-2xl font-semibold tabular-nums">{n}</p>
+            <p className="truncate text-xs text-muted">{label}</p>
           </div>
         ))}
       </section>
@@ -150,15 +150,15 @@ function OurBook() {
                 href={`/read?b=${book.id}`}
                 className="block rounded-3xl bg-paper p-4 ring-1 ring-ink/5"
               >
-                <p className="border-l-4 pl-3 font-serif text-[15px] italic leading-relaxed" style={{ borderColor: colorOf(a.reader_id) }}>
+                <p className="line-clamp-5 border-l-4 pl-3 font-serif text-[15px] italic leading-relaxed break-words [overflow-wrap:anywhere]" style={{ borderColor: colorOf(a.reader_id) }}>
                   “{a.quote}”
                 </p>
                 <div className="mt-3 flex items-start gap-2">
                   <BotHead color={colorOf(a.reader_id)} size={24} mood={a.note ? "love" : "idle"} label={nameOf(a.reader_id)} />
-                  <p className="min-w-0 flex-1 text-sm">
+                  <p className="min-w-0 flex-1 line-clamp-4 text-sm break-words [overflow-wrap:anywhere]">
                     {a.note ?? <span className="text-muted">{nameOf(a.reader_id)}</span>} {a.emoji}
                   </p>
-                  {replyCount(a.id) > 0 && <span className="shrink-0 text-xs text-muted">💬 {replyCount(a.id)}</span>}
+                  {replyCount(a.id) > 0 && <span className="shrink-0 text-xs tabular-nums text-muted">💬 {replyCount(a.id)}</span>}
                 </div>
               </Link>
             ))}

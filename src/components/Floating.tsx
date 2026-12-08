@@ -66,7 +66,7 @@ function NavItem({ item, active, narrow }: { item: Item; active: boolean; narrow
           })()
         )
       )}
-      <span className="relative text-[10.5px] leading-none">{item.label}</span>
+      <span className="relative max-w-full truncate px-1.5 text-[10.5px] leading-none">{item.label}</span>
     </>
   );
   // Five tabs still fit a small phone (375px) with room to spare

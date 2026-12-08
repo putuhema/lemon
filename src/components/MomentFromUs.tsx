@@ -102,12 +102,14 @@ export function MomentFromUs() {
     >
       <p className="text-xs font-medium tracking-wide text-muted uppercase">A moment from us</p>
       <blockquote
-        className="mt-3 border-l-4 pl-3 font-serif text-[17px] leading-relaxed italic line-clamp-5"
+        className="mt-3 border-l-4 pl-3 font-serif text-[17px] leading-relaxed italic line-clamp-5 break-words [overflow-wrap:anywhere]"
         style={{ borderColor: colorOf(moment.reader_id) }}
       >
         “{moment.quote}”
       </blockquote>
-      {moment.note && <p className="mt-3 text-[15px] leading-snug">{moment.note}</p>}
+      {moment.note && (
+        <p className="mt-3 line-clamp-4 text-[15px] leading-snug break-words [overflow-wrap:anywhere]">{moment.note}</p>
+      )}
       <div className="mt-4 flex items-center gap-2 text-xs text-muted">
         <BotHead color={colorOf(moment.reader_id)} size={22} mood={mine ? "idle" : "love"} />
         <span className="min-w-0 truncate">

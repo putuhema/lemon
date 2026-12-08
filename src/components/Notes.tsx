@@ -38,7 +38,7 @@ export function NoteComposer({
       }}
       title="Note"
     >
-      <p className="line-clamp-3 border-l-4 border-lemon pl-3 font-serif text-[15px] italic text-ink/80">
+      <p className="line-clamp-3 border-l-4 border-lemon pl-3 font-serif text-[15px] italic text-ink/80 break-words [overflow-wrap:anywhere]">
         “{quote}”
       </p>
       <textarea
@@ -106,7 +106,7 @@ export function AnnotationThread<T extends NoteLike>({
   return (
     <div>
       <p
-        className="border-l-4 pl-3 font-serif text-[16px] italic leading-relaxed"
+        className="border-l-4 pl-3 font-serif text-[16px] italic leading-relaxed break-words [overflow-wrap:anywhere]"
         style={{ borderColor: colorOf(first.reader_id) }}
       >
         “{first.quote}”
@@ -128,7 +128,7 @@ export function AnnotationThread<T extends NoteLike>({
               mood={a.reader_id === meId ? "idle" : "love"}
             />
             <div className="min-w-0 flex-1">
-              <p className="text-xs opacity-60">
+              <p className="truncate text-xs opacity-60">
                 {nameOf(a.reader_id)} · {timeAgo(a.created_at)} {a.emoji}
               </p>
               {editing === a.id ? (
@@ -156,7 +156,7 @@ export function AnnotationThread<T extends NoteLike>({
                   </button>
                 </div>
               ) : (
-                <p className="mt-0.5">
+                <p className="mt-0.5 break-words [overflow-wrap:anywhere]">
                   {a.note ?? <span className="opacity-50">Highlighted</span>}
                 </p>
               )}
@@ -220,11 +220,11 @@ export function AnnotationThread<T extends NoteLike>({
         {replies.map((r) => (
           <div key={r.id} className="ml-8 flex gap-2.5">
             <BotHead color={colorOf(r.reader_id)} size={22} />
-            <div>
-              <p className="text-xs opacity-60">
+            <div className="min-w-0 flex-1">
+              <p className="truncate text-xs opacity-60">
                 {nameOf(r.reader_id)} · {timeAgo(r.created_at)}
               </p>
-              <p className="mt-0.5">{r.body}</p>
+              <p className="mt-0.5 break-words [overflow-wrap:anywhere]">{r.body}</p>
             </div>
           </div>
         ))}
@@ -260,7 +260,10 @@ export function AnnotationThread<T extends NoteLike>({
           placeholder="Reply…"
           className="min-w-0 flex-1 rounded-full border border-current/15 bg-transparent px-4 py-2.5 outline-none"
         />
-        <button className="rounded-full bg-lemon px-4 font-semibold text-on-lemon">
+        <button
+          disabled={!text.trim()}
+          className="shrink-0 rounded-full bg-lemon px-4 font-semibold text-on-lemon disabled:opacity-50"
+        >
           Send
         </button>
       </form>

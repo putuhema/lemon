@@ -313,10 +313,10 @@ export const ArticleViewer = forwardRef<PaperViewerHandle, Props>(function Artic
         style={{ maxWidth: `${Math.round(680 * scale)}px` }}
       >
         <header className="mb-7 border-b border-ink/10 pb-6">
-          <p className="text-xs font-medium tracking-wide text-muted uppercase">
+          <p className="text-xs font-medium tracking-wide text-muted uppercase break-words [overflow-wrap:anywhere]">
             {[source ?? "Article", byline].filter(Boolean).join(" · ")}
           </p>
-          <h1 className="mt-2 font-serif text-[28px] leading-tight font-semibold text-balance">{title}</h1>
+          <h1 className="mt-2 font-serif text-[28px] leading-tight font-semibold text-balance break-words [overflow-wrap:anywhere]">{title}</h1>
           {sourceUrl && (
             <a
               href={sourceUrl}
@@ -337,11 +337,11 @@ export const ArticleViewer = forwardRef<PaperViewerHandle, Props>(function Artic
         />
         {partner && (
           <span
-            className="pointer-events-none absolute -right-1 z-[3] flex -translate-y-1/2 items-center gap-1 rounded-l-full bg-paper py-0.5 pr-1.5 pl-2 text-[11px] font-medium ring-1 ring-ink/10 sm:right-1"
+            className="pointer-events-none absolute -right-1 z-[3] flex max-w-[140px] -translate-y-1/2 items-center gap-1 rounded-l-full bg-paper py-0.5 pr-1.5 pl-2 text-[11px] font-medium ring-1 ring-ink/10 sm:right-1"
             style={{ top: `${Math.min(98, Math.max(2, partner.fraction * 100))}%` }}
           >
-            <span className="size-2 animate-pulse rounded-full" style={{ background: partner.color }} />
-            {partner.name}
+            <span className="size-2 shrink-0 animate-pulse rounded-full" style={{ background: partner.color }} />
+            <span className="truncate">{partner.name}</span>
           </span>
         )}
       </article>

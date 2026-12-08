@@ -117,8 +117,8 @@ export function FridgeNote() {
               label={nameOf(note.reader_id)}
             />
           </span>
-          <p className="text-center font-serif text-[17px] leading-snug text-balance italic">{note.body}</p>
-          <p className="mt-1.5 text-center text-[11px] text-muted">
+          <p className="text-center font-serif text-[17px] leading-snug text-balance italic break-words [overflow-wrap:anywhere]">{note.body}</p>
+          <p className="mt-1.5 truncate text-center text-[11px] text-muted">
             {note.reader_id === me.id ? "You" : nameOf(note.reader_id)} · {timeAgo(note.updated_at)}
           </p>
         </button>

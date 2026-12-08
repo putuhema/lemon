@@ -9,7 +9,7 @@ export function Bar({ color, label, value }: { color: string; label: string; val
       <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-ink/8">
         <div className="h-full rounded-full" style={{ width: pct(value), background: color }} />
       </div>
-      <span className="w-8 text-right text-[10px] tabular-nums text-muted">{value ? pct(value) : "–"}</span>
+      <span className="w-8 shrink-0 text-right text-[10px] tabular-nums text-muted">{value ? pct(value) : "–"}</span>
     </div>
   );
 }

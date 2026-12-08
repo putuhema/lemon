@@ -18,8 +18,8 @@ export function ShelfHeading({
   return (
     <div className="flex items-center justify-between gap-3">
       <div className="flex min-w-0 items-baseline gap-2">
-        <h2 className="font-serif text-xl font-semibold">{title}</h2>
-        {count && <span className="text-sm text-muted">{count}</span>}
+        <h2 className="truncate font-serif text-xl font-semibold">{title}</h2>
+        {count && <span className="shrink-0 text-sm text-muted tabular-nums">{count}</span>}
       </div>
       <button
         onClick={onAdd}
