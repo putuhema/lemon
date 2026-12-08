@@ -11,8 +11,9 @@ import { NotMember, Splash } from "@/components/Gate";
 import { AppNav } from "@/components/AppNav";
 import { BookShelf } from "@/components/shelf/BookShelf";
 import { JournalShelf } from "@/components/shelf/JournalShelf";
+import { resolveSwipeTab, SWIPE_EDGE_PX, type ReadingTab } from "@/lib/swipe";
 
-type Tab = "books" | "journals";
+type Tab = ReadingTab;
 
 export default function ReadingPage() {
   return (
@@ -43,20 +44,24 @@ function Reading() {
       if (e.touches.length !== 1) return;
       const touch = e.touches[0];
       // Leave the screen edges to the browser's own back/forward swipe
-      if (touch.clientX < 24 || touch.clientX > window.innerWidth - 24) return;
+      if (touch.clientX < SWIPE_EDGE_PX || touch.clientX > window.innerWidth - SWIPE_EDGE_PX) return;
       if (!swipeable(e.target, el)) return;
       start = { x: touch.clientX, y: touch.clientY, t: e.timeStamp };
     };
     const onEnd = (e: TouchEvent) => {
       if (!start) return;
       const touch = e.changedTouches[0];
-      const dx = touch.clientX - start.x;
-      const dy = touch.clientY - start.y;
-      const quick = e.timeStamp - start.t < 600;
+      const next = resolveSwipeTab({
+        startX: start.x,
+        startY: start.y,
+        endX: touch.clientX,
+        endY: touch.clientY,
+        dt: e.timeStamp - start.t,
+        viewportWidth: window.innerWidth,
+        currentTab: tab,
+      });
       start = null;
-      if (!quick || Math.abs(dx) < 60 || Math.abs(dx) < Math.abs(dy) * 1.8) return;
-      const next: Tab = dx < 0 ? "journals" : "books";
-      if (next === tab) return;
+      if (!next) return;
       haptic("tick");
       router.replace(next === "journals" ? "/reading?tab=journals" : "/reading", { scroll: false });
     };

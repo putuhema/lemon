@@ -51,6 +51,15 @@ export function useLemon() {
   return v;
 }
 
+/** A phone can show up more than once (e.g. after a reconnect): trust the newest update. */
+export function pickLatestPresence(
+  entries: ReadonlyArray<Activity & { at?: number }> | undefined,
+): Activity | null {
+  if (!entries?.length) return null;
+  const theirs = [...entries].sort((a, b) => (b.at ?? 0) - (a.at ?? 0))[0];
+  return theirs ? { bookId: theirs.bookId ?? null, following: !!theirs.following } : null;
+}
+
 export function LemonProvider({ children }: { children: ReactNode }) {
   const router = useRouter();
   const pathname = usePathname();
@@ -152,11 +161,8 @@ export function LemonProvider({ children }: { children: ReactNode }) {
       channel
         .on("presence", { event: "sync" }, () => {
           const state = channel!.presenceState<Activity & { at?: number }>();
-          // A phone can show up more than once (e.g. after a reconnect): trust the newest update.
-          const theirs = [...(state[partner.id] ?? [])].sort((a, b) => (b.at ?? 0) - (a.at ?? 0))[0];
-          setPartnerActivity(
-            theirs ? { bookId: theirs.bookId ?? null, following: !!theirs.following } : null,
-          );
+          const theirs = pickLatestPresence(state[partner.id]);
+          setPartnerActivity(theirs);
           if (!theirs?.bookId) setPartnerLive(null);
         })
         .on("broadcast", { event: "pos" }, ({ payload }) => {

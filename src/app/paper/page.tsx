@@ -19,6 +19,7 @@ import { haptic } from "@/lib/haptics";
 import { pct } from "@/lib/format";
 import { glass, glassDense } from "@/lib/glass";
 import { PAPERS_BUCKET } from "@/lib/papers";
+import { nextPaperSelection, resetPaperOverlays } from "@/lib/readerStyle";
 import type { PaperBody, PaperNote, PaperProgress, Reply } from "@/lib/types";
 import { BotHead } from "@/components/BotHead";
 import { ConfirmButton } from "@/components/ConfirmButton";
@@ -89,11 +90,12 @@ function PaperReader({ id, join, noteId }: { id: string; join: boolean; noteId: 
   // selection bar can't save a highlight and you come back to a clean page.
   useLayoutEffect(
     () => () => {
-      setSelection(null);
-      setComposer(false);
-      setOpenIds(null);
-      setNotesOpen(false);
-      setCardFor(null);
+      const clean = resetPaperOverlays<PaperSelection, PaperNote>();
+      setSelection(clean.selection);
+      setComposer(clean.composer);
+      setOpenIds(clean.openIds);
+      setNotesOpen(clean.notesOpen);
+      setCardFor(clean.cardFor);
     },
     [],
   );
@@ -268,8 +270,7 @@ function PaperReader({ id, join, noteId }: { id: string; join: boolean; noteId: 
 
   const onSelect = useCallback((s: PaperSelection | null) => {
     // Writing a note moves the focus, which clears the page selection: keep what was selected
-    if (composerRef.current) return;
-    setSelection(s);
+    setSelection((cur) => nextPaperSelection(cur, s, composerRef.current));
   }, []);
 
   const onNoteTap = useCallback((ids: string[]) => {
