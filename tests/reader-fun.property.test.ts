@@ -16,6 +16,16 @@ import {
   type ReadingMilestone,
 } from "@/lib/readerFun";
 import { bookCSS, DEFAULT_PREFS, SPOILER_SLACK, THEMES } from "@/lib/readerStyle";
+import {
+  computeRitualProgress,
+  countWaitingPartnerNotes,
+  describeComebackHook,
+  formatAbsenceGreeting,
+  pickMemoryAnchor,
+  RECAP_GAP_MS,
+  shouldShowRecap,
+  type RitualGoal,
+} from "@/lib/readingRitual";
 import type { PageDoodle } from "@/lib/types";
 
 describe("readerFun — performance helpers & delightful reading moments", () => {
@@ -166,5 +176,124 @@ describe("readerFun — performance helpers & delightful reading moments", () =>
     const defaultCss = bookCSS(DEFAULT_PREFS);
     expect(defaultCss).toContain("line-height: 1.6;");
     expect(defaultCss).toContain("color-scheme: light;");
+  });
+});
+
+describe("readingRitual — soft daily rhythm & comeback loop", () => {
+  it("computeRitualProgress stays bounded in [0, 1] for any minutes or chapters", () => {
+    const goalArb: fc.Arbitrary<RitualGoal> = fc.oneof(
+      fc.constantFrom<5 | 10 | 15>(5, 10, 15).map((minutes): RitualGoal => ({ kind: "minutes", minutes })),
+      fc.constant<RitualGoal>({ kind: "chapter" }),
+    );
+    fc.assert(
+      fc.property(
+        goalArb,
+        fc.integer({ min: 0, max: 7200 }),
+        fc.integer({ min: 0, max: 10 }),
+        fc.constantFrom<"tonight" | "today">("tonight", "today"),
+        (goal, activeSeconds, chaptersCompleted, period) => {
+          const res = computeRitualProgress(goal, { activeSeconds, chaptersCompleted }, period);
+          expect(res.fraction).toBeGreaterThanOrEqual(0);
+          expect(res.fraction).toBeLessThanOrEqual(1);
+          if (goal.kind === "chapter") {
+            expect(res.done).toBe(chaptersCompleted >= 1);
+          } else {
+            expect(res.done).toBe(activeSeconds >= goal.minutes * 60);
+          }
+          expect(res.label).toContain(period);
+        },
+      ),
+      { numRuns: 120 },
+    );
+  });
+
+  it("shouldShowRecap triggers only mid-book after the absence threshold", () => {
+    const now = 1_700_000_000_000;
+    expect(shouldShowRecap(now - RECAP_GAP_MS, now, 0.25)).toBe(true);
+    expect(shouldShowRecap(now - RECAP_GAP_MS + 1000, now, 0.25)).toBe(false);
+    // Brand new or finished book never shows recap
+    expect(shouldShowRecap(now - RECAP_GAP_MS * 10, now, 0.005)).toBe(false);
+    expect(shouldShowRecap(now - RECAP_GAP_MS * 10, now, 0.995)).toBe(false);
+    expect(shouldShowRecap(null, now, 0.5)).toBe(false);
+  });
+
+  it("countWaitingPartnerNotes only counts partner items strictly ahead of seenUpTo + slack", () => {
+    fc.assert(
+      fc.property(
+        fc.array(
+          fc.record({
+            reader_id: fc.constantFrom("me", "partner"),
+            fraction: fc.double({ min: 0, max: 1, noNaN: true }),
+          }),
+          { maxLength: 40 },
+        ),
+        fc.double({ min: 0, max: 1, noNaN: true }),
+        (items, seenUpTo) => {
+          const res = countWaitingPartnerNotes(items, [], "me", seenUpTo, SPOILER_SLACK);
+          const expected = items.filter((i) => i.reader_id !== "me" && i.fraction > seenUpTo + SPOILER_SLACK);
+          expect(res.count).toBe(expected.length);
+          if (expected.length === 0) {
+            expect(res.nearestFraction).toBeNull();
+            expect(res.nearestDelta).toBeNull();
+          } else {
+            const minFrac = Math.min(...expected.map((e) => e.fraction));
+            expect(res.nearestFraction).toBeCloseTo(minFrac, 9);
+            expect(res.nearestDelta).toBeGreaterThanOrEqual(0);
+          }
+        },
+      ),
+      { numRuns: 120 },
+    );
+  });
+
+  it("pickMemoryAnchor selects the most recent own note/sticky/bookmark and ignores partner items", () => {
+    const anchor = pickMemoryAnchor(
+      [
+        {
+          reader_id: "partner",
+          quote: "Partner quote",
+          note: "secret",
+          emoji: "💛",
+          chapter: "Ch 2",
+          created_at: "2026-12-21T12:00:00Z",
+        },
+        {
+          reader_id: "me",
+          quote: "A line that stayed with me.",
+          note: "Reminds me of home",
+          emoji: "🥹",
+          chapter: "Ch 3",
+          created_at: "2026-12-20T10:00:00Z",
+        },
+      ],
+      [
+        {
+          reader_id: "me",
+          body: "- [ ] Look up this author",
+          emoji: null,
+          updated_at: "2026-12-21T08:00:00Z",
+        },
+      ],
+      [],
+      "me",
+    );
+    expect(anchor).toEqual({ kind: "sticky", text: "Look up this author", emoji: null });
+  });
+
+  it("describeComebackHook and formatAbsenceGreeting prioritize waiting partner notes and stay warm", () => {
+    const goal: RitualGoal = { kind: "minutes", minutes: 10 };
+    const partnerHook = describeComebackHook({
+      waitingCount: 2,
+      nearestDelta: 0.02,
+      gapMs: RECAP_GAP_MS * 20,
+      goal,
+      ritualDone: false,
+      partnerName: "Maya",
+    });
+    expect(partnerHook.tone).toBe("partner");
+    expect(partnerHook.text).toContain("Maya");
+
+    const warm = formatAbsenceGreeting(5 * 24 * 3600 * 1000, goal);
+    expect(warm).toContain("10 min");
   });
 });

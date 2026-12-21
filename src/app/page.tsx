@@ -5,13 +5,14 @@ import { useLemon } from "@/lib/lemon";
 import { useOffline } from "@/lib/offline";
 import { useStreak } from "@/lib/streak";
 import { NotMember, Splash } from "@/components/Gate";
+import { ComebackCard } from "@/components/ComebackCard";
 import { FridgeNote } from "@/components/FridgeNote";
 import { MonthCalendar } from "@/components/MonthCalendar";
 import { RightNow } from "@/components/RightNow";
 import { MomentFromUs } from "@/components/MomentFromUs";
 import { AppNav } from "@/components/AppNav";
 
-/** Home: the note on the fridge, your partner right now, this month's reading, and a moment from before. */
+/** Home: the note on the fridge, your current book & daily rhythm, your partner right now, this month's reading, and a moment from before. */
 export default function Home() {
   const { ready, me, partner, notMember } = useLemon();
   const offline = useOffline();
@@ -29,6 +30,10 @@ export default function Home() {
 
       <div className="pt-2">
         <FridgeNote />
+      </div>
+
+      <div className="mt-4">
+        <ComebackCard />
       </div>
 
       <div className="mt-4">

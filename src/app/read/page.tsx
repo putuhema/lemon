@@ -54,6 +54,24 @@ import {
   type AmbienceMode,
   type AmbiencePrefs,
 } from "@/lib/readerAmbience";
+import {
+  computeRitualProgress,
+  countWaitingPartnerNotes,
+  dayPeriodWord,
+  DEFAULT_RITUAL_GOAL,
+  formatAbsenceGreeting,
+  getBookLastOpened,
+  loadRitualGoal,
+  loadTodayRitual,
+  markBookOpened,
+  pickMemoryAnchor,
+  recordRitualChapter,
+  recordRitualSeconds,
+  saveRitualGoal,
+  shouldShowRecap,
+  type RitualGoal,
+  type TodayRitual,
+} from "@/lib/readingRitual";
 import type {
   Annotation,
   Book,
@@ -96,6 +114,8 @@ import {
   type ChapterBannerData,
   type SparkItem,
 } from "@/components/ReaderMoments";
+import { PreviouslyCard } from "@/components/PreviouslyCard";
+import { RitualPicker, RitualRing } from "@/components/RitualRing";
 import { Sheet } from "@/components/Sheet";
 import { StickyNoteCard, StickyNoteEditor } from "@/components/StickyNoteCard";
 import { StickyNoteLayer } from "@/components/StickyNoteLayer";
@@ -314,9 +334,15 @@ function Reader() {
   const [chapterBanner, setChapterBanner] = useState<ChapterBannerData | null>(null);
   const [finishedCelebration, setFinishedCelebration] = useState(false);
   const [sessionPages, setSessionPages] = useState(0);
-  const [todayPages, setTodayPages] = useState(0);
   const [footerMode, setFooterMode] = useState<FooterMode>("pct");
   const [ambience, setAmbience] = useState<AmbiencePrefs>(DEFAULT_AMBIENCE_PREFS);
+  const [ritualGoal, setRitualGoal] = useState<RitualGoal>(DEFAULT_RITUAL_GOAL);
+  const [todayRitual, setTodayRitual] = useState<TodayRitual>({ day: "", activeSeconds: 0, chaptersCompleted: 0 });
+  const [recapGapMs, setRecapGapMs] = useState<number | null>(null);
+  const [showRecap, setShowRecap] = useState(false);
+  const ritualGoalRef = useRef<RitualGoal>(DEFAULT_RITUAL_GOAL);
+  const ritualDoneCelebratedRef = useRef(false);
+  const lastActivityAtRef = useRef(0);
   const audioRef = useRef<ReaderAudioEngine | null>(null);
   const ambienceRef = useRef<AmbiencePrefs>(DEFAULT_AMBIENCE_PREFS);
   const peekTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -371,17 +397,27 @@ function Reader() {
     [id, launchSpark, sendReaction, showPeek],
   );
 
-  // Load saved ambience preferences & manage Web Audio lifecycle cleanly
+  // Load saved ambience & daily rhythm preferences + manage Web Audio lifecycle cleanly
   useEffect(() => {
     const saved = loadAmbiencePrefs();
-    // eslint-disable-next-line react-hooks/set-state-in-effect -- hydrate client-only audio settings
+    const savedGoal = loadRitualGoal();
+    const savedToday = loadTodayRitual();
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- hydrate client-only reader settings
     setAmbience(saved);
     ambienceRef.current = saved;
+    setRitualGoal(savedGoal);
+    ritualGoalRef.current = savedGoal;
+    setTodayRitual(savedToday);
+    ritualDoneCelebratedRef.current = computeRitualProgress(savedGoal, savedToday).done;
+    lastActivityAtRef.current = Date.now();
     const engine = new ReaderAudioEngine();
     audioRef.current = engine;
     const onVis = () => {
       if (document.visibilityState === "hidden") engine.pause();
-      else engine.resume();
+      else {
+        engine.resume();
+        lastActivityAtRef.current = Date.now();
+      }
     };
     document.addEventListener("visibilitychange", onVis);
     return () => {
@@ -392,6 +428,49 @@ function Reader() {
       if (bannerTimer.current) clearTimeout(bannerTimer.current);
     };
   }, []);
+
+  const updateRitualGoal = useCallback((next: RitualGoal) => {
+    saveRitualGoal(next);
+    setRitualGoal(next);
+    ritualGoalRef.current = next;
+    ritualDoneCelebratedRef.current = computeRitualProgress(next, loadTodayRitual()).done;
+  }, []);
+
+  const celebrateRitualIfJustCompleted = useCallback(
+    (nextToday: TodayRitual) => {
+      if (ritualDoneCelebratedRef.current) return;
+      const prog = computeRitualProgress(ritualGoalRef.current, nextToday, dayPeriodWord());
+      if (!prog.done) return;
+      ritualDoneCelebratedRef.current = true;
+      haptic("success");
+      launchSpark("🍋", "right");
+      showBanner("Daily reading rhythm", prog.label);
+      if (meRef.current) {
+        showPeek({
+          color: meRef.current.color,
+          mood: "happy",
+          side: "left",
+          label: meRef.current.name,
+          bubble: prog.shortLabel,
+        });
+      }
+    },
+    [launchSpark, showBanner, showPeek],
+  );
+
+  // Calm active-reading timer: ticks every 10s while reading (pauses if tab hidden or idle > 2.5m)
+  useEffect(() => {
+    if (status !== "ready") return;
+    lastActivityAtRef.current = Date.now();
+    const idTimer = setInterval(() => {
+      if (document.visibilityState !== "visible") return;
+      if (Date.now() - lastActivityAtRef.current > 150_000) return;
+      const next = recordRitualSeconds(10);
+      setTodayRitual(next);
+      celebrateRitualIfJustCompleted(next);
+    }, 10_000);
+    return () => clearInterval(idTimer);
+  }, [status, celebrateRitualIfJustCompleted]);
 
   const updateAmbience = useCallback((patch: Partial<AmbiencePrefs>) => {
     setAmbience((prev) => {
@@ -476,7 +555,6 @@ function Reader() {
   const onPagesLogged = useCallback(
     async (total: number | null, turned: number) => {
       if (total === null) return;
-      setTodayPages(total);
       const before = total - turned;
       // Celebrate the moment today's reading counts
       if (
@@ -575,7 +653,7 @@ function Reader() {
 
     (async () => {
       try {
-        // Hydrate bookmarks, annotations, stickies, doodles & today's page count in parallel WITHOUT blocking page 1!
+        // Hydrate bookmarks, annotations, stickies & doodles in parallel WITHOUT blocking page 1!
         supabase
           .from("bookmarks")
           .select("*")
@@ -586,13 +664,6 @@ function Reader() {
             ({ data }) =>
               !cancelled && setBookmarks((data ?? []) as Bookmark[]),
           );
-        supabase
-          .from("reading_days")
-          .select("pages")
-          .eq("reader_id", me.id)
-          .eq("day", localDay())
-          .maybeSingle()
-          .then(({ data }) => !cancelled && setTodayPages((data?.pages as number | undefined) ?? 0));
         supabase
           .from("annotations")
           .select("*")
@@ -639,6 +710,23 @@ function Reader() {
         finishedRef.current = mine?.finished_at ?? null;
         setMaxFraction(maxRef.current);
 
+        // Compute comeback gap before updating last-opened timestamp
+        const nowOpen = Date.now();
+        const prevLocalOpen = getBookLastOpened(id);
+        const prevRemoteOpen = mine?.updated_at ? new Date(mine.updated_at).getTime() : null;
+        const prevVisited =
+          prevLocalOpen && prevRemoteOpen
+            ? Math.max(prevLocalOpen, prevRemoteOpen)
+            : (prevLocalOpen ?? prevRemoteOpen);
+        const returningAfterPause =
+          !joinOnOpen &&
+          !openAt &&
+          shouldShowRecap(prevVisited, nowOpen, mine?.fraction ?? 0);
+        if (returningAfterPause && prevVisited !== null) {
+          setRecapGapMs(nowOpen - prevVisited);
+        }
+        markBookOpened(id, nowOpen);
+
         const file = await loadBookFile(id, b.data.file_path, cachedFile).catch(
           (e) => {
             throw isOffline()
@@ -683,6 +771,10 @@ function Reader() {
           const isStep = last !== null && fraction !== last && Math.abs(fraction - last) < 0.02;
           const isForwardStep = isStep && fraction > last;
           const now = Date.now();
+          lastActivityAtRef.current = now;
+          if (last !== null && fraction !== last) {
+            setShowRecap(false);
+          }
           if (isStep) {
             if (lastTurnAtRef.current !== null) {
               paceSecRef.current = updateReadingPace(paceSecRef.current, (now - lastTurnAtRef.current) / 1000);
@@ -742,6 +834,9 @@ function Reader() {
               });
               showBanner("Reading together", `You caught up with ${partnerRef.current.name}!`);
             } else if (chapter && prevChapterRef.current && chapter !== prevChapterRef.current) {
+              const nextRitual = recordRitualChapter();
+              setTodayRitual(nextRitual);
+              celebrateRitualIfJustCompleted(nextRitual);
               const meta = formatMinutesLeft(l.sectionMin) ?? pct(fraction);
               showBanner("New chapter", chapter, meta);
             }
@@ -854,6 +949,7 @@ function Reader() {
         if (cancelled) return;
         setStatus("ready");
         if (!localStorage.getItem("lemon-tip-reader")) setShowTip(true);
+        else if (returningAfterPause) setShowRecap(true);
         if (joinOnOpen) toast(`On ${partner.name}’s page 💛`);
       } catch (err) {
         if (cancelled) return;
@@ -1164,6 +1260,16 @@ function Reader() {
       ...all.filter((x) => x.id !== data.id),
       data,
     ]);
+    // Warm gift feedback when leaving a note ahead of your partner's current spot
+    const partnerFrac = partnerPosRef.current?.fraction;
+    if (
+      partnerRef.current &&
+      (row.note || row.emoji) &&
+      partnerFrac !== undefined &&
+      row.fraction > partnerFrac + SPOILER_SLACK
+    ) {
+      toast(`Locked until ${partnerRef.current.name} reaches ${pct(row.fraction)} 🔒`);
+    }
   }
 
   // Bookmarks, stickies, and doodles on the page you're looking at — precompute page CFI range once per turn
@@ -1182,6 +1288,14 @@ function Reader() {
   const trackMarkers = useMemo(
     () => buildTrackMarkers(anns, stickies, me?.id, seenUpTo, colorOf),
     [anns, stickies, me?.id, seenUpTo, colorOf],
+  );
+  const waitingPartner = useMemo(
+    () => countWaitingPartnerNotes(anns, stickies, me?.id, seenUpTo),
+    [anns, stickies, me?.id, seenUpTo],
+  );
+  const memoryAnchor = useMemo(
+    () => pickMemoryAnchor(visible, visibleStickies, bookmarks, me?.id),
+    [visible, visibleStickies, bookmarks, me?.id],
   );
 
   // Full-text book search powered by foliate-js
@@ -1431,8 +1545,7 @@ function Reader() {
   };
 
   const openList = openCfi ? (byCfi.get(openCfi) ?? []) : [];
-  const totalPagesToday = Math.max(todayPages, sessionPages);
-  const dailyGoalPct = Math.min(1, totalPagesToday / PAGES_PER_DAY);
+  const ritualProgress = computeRitualProgress(ritualGoal, todayRitual, dayPeriodWord());
   const chapterTimeLabel = formatMinutesLeft(loc?.sectionMin);
   const bookTimeLabel = formatMinutesLeft(loc?.totalMin);
 
@@ -1547,9 +1660,9 @@ function Reader() {
             {footerMode === "time" ? (
               <span>{chapterTimeLabel ? `${chapterTimeLabel} in ch.` : bookTimeLabel ?? pct(loc?.fraction)}</span>
             ) : footerMode === "session" ? (
-              <span>
-                {sessionPages > 0 ? `+${sessionPages}p` : "Just started"} ·{" "}
-                {totalPagesToday >= PAGES_PER_DAY ? "🍋 ✓" : `${totalPagesToday}/${PAGES_PER_DAY} 🍋`}
+              <span className="flex items-center gap-1.5">
+                <RitualRing fraction={ritualProgress.fraction} done={ritualProgress.done} size={13} strokeWidth={2.2} />
+                <span>{ritualProgress.shortLabel}</span>
               </span>
             ) : (
               <>
@@ -1729,21 +1842,22 @@ function Reader() {
               className={`pointer-events-auto w-full max-w-lg rounded-[28px] px-4 pt-3 pb-1.5 ${g}`}
               style={{ color: theme.fg }}
             >
-              {/* Daily Lemon Tree progress & chapter estimate pill */}
-              <div className="mb-1 flex items-center justify-between gap-2 text-[11px]" style={{ color: theme.muted }}>
-                <span className="flex items-center gap-1.5 truncate">
-                  <span className="inline-flex h-1.5 w-10 overflow-hidden rounded-full" style={{ background: "rgba(127,127,127,0.2)" }}>
-                    <span
-                      className="h-full rounded-full bg-lemon transition-transform duration-200 ease-out origin-left"
-                      style={{ width: "100%", transform: `scaleX(${Math.max(0.08, dailyGoalPct)})` }}
-                    />
+              {/* Calm personal daily reading rhythm ring & chapter time estimate */}
+              <div className="mb-1.5 flex items-center justify-between gap-2 text-[11px]" style={{ color: theme.muted }}>
+                <button
+                  type="button"
+                  onClick={() => {
+                    haptic("tick");
+                    setPanel("type");
+                  }}
+                  aria-label="Adjust daily reading rhythm"
+                  className="flex min-w-0 items-center gap-2 rounded-full py-0.5 pr-2 transition-transform duration-150 active:scale-95"
+                >
+                  <RitualRing fraction={ritualProgress.fraction} done={ritualProgress.done} size={18} strokeWidth={2.5} />
+                  <span className="truncate font-medium tabular-nums" style={{ color: theme.fg }}>
+                    {ritualProgress.label}
                   </span>
-                  <span className="truncate tabular-nums">
-                    {totalPagesToday >= PAGES_PER_DAY
-                      ? `Today’s 🍋 grown${sessionPages > 0 ? ` · +${sessionPages}p` : ""}`
-                      : `${totalPagesToday}/${PAGES_PER_DAY} pages for today’s 🍋`}
-                  </span>
-                </span>
+                </button>
                 <span className="shrink-0 tabular-nums">
                   {chapterTimeLabel ?? bookTimeLabel ?? ""}
                 </span>
@@ -1794,6 +1908,25 @@ function Reader() {
       )}
 
       {peek && <PeekBot peek={peek} />}
+
+      {/* "Previously in this book…" warm re-entry card after being away */}
+      <PreviouslyCard
+        open={status === "ready" && showRecap && !chrome && !selection && !goodnight && !studioActive && !showTip}
+        chapter={loc?.chapter ?? null}
+        chapterTimeLabel={chapterTimeLabel}
+        greeting={formatAbsenceGreeting(recapGapMs, ritualGoal)}
+        anchor={memoryAnchor}
+        waitingCount={waitingPartner.count}
+        partnerName={partner.name}
+        meColor={me.color}
+        glassClass={g}
+        fg={theme.fg}
+        muted={theme.muted}
+        onDismiss={() => {
+          haptic("tick");
+          setShowRecap(false);
+        }}
+      />
 
       {/* Late at night: goodnight bookmark */}
       {status === "ready" && goodnight && !chrome && !selection && (
@@ -1981,8 +2114,14 @@ function Reader() {
               ...data,
             });
             setStickies((all) => [created, ...all.filter((s) => s.id !== created.id)]);
+            const pinnedFraction = draftStickyPos.fraction;
             setDraftStickyPos(null);
-            toast("Sticky note pinned");
+            const partnerFrac = partnerPosRef.current?.fraction;
+            if (partnerFrac !== undefined && pinnedFraction > partnerFrac + SPOILER_SLACK) {
+              toast(`Sticky locked until ${partner.name} reaches ${pct(pinnedFraction)} 🔒`);
+            } else {
+              toast("Sticky note pinned");
+            }
           }
         }}
         onDelete={
@@ -2528,6 +2667,18 @@ function Reader() {
                 className="w-full accent-lemon-deep"
               />
             )}
+          </div>
+
+          {/* Soft personal daily reading rhythm */}
+          <div className="space-y-2">
+            <div className="flex items-center justify-between gap-2">
+              <p className="flex items-center gap-2 text-xs font-medium opacity-75">
+                <RitualRing fraction={ritualProgress.fraction} done={ritualProgress.done} size={18} strokeWidth={2.5} />
+                <span>Daily reading rhythm</span>
+              </p>
+              <span className="text-[11px] opacity-60 tabular-nums">{ritualProgress.label}</span>
+            </div>
+            <RitualPicker goal={ritualGoal} onChange={updateRitualGoal} compact />
           </div>
         </div>
       </Sheet>
