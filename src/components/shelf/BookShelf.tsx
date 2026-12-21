@@ -3,17 +3,27 @@
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
+import { LayersIcon } from "lucide-react";
 import { useLemon } from "@/lib/lemon";
 import { supabase, BUCKET } from "@/lib/supabase";
 import type { Book, Progress } from "@/lib/types";
 import { indexBy, indexReaderProgress } from "@/lib/collections";
 import { uploadBook, deleteBook, takeSharedFile, type UploadPreview } from "@/lib/upload";
 import { cachedBookFile, downloadedBookIds, ensureDownloaded, forgetBookFile } from "@/lib/bookCache";
+import {
+  buildShelfEntries,
+  enrichBooksWithSeries,
+  formatSeriesOrder,
+  listExistingSeries,
+  saveBookSeries,
+  saveSeriesBatch,
+} from "@/lib/bookSeries";
 import { isOffline, useOffline } from "@/lib/offline";
 import { haptic } from "@/lib/haptics";
 import { Sheet } from "@/components/Sheet";
 import { Bar } from "@/components/ProgressBar";
 import { ContinueCard } from "@/components/ContinueCard";
+import { BookSeriesSheet, CreateSeriesSheet, SeriesDetailSheet, SeriesStackCard } from "./SeriesSheets";
 import { ShelfHeading } from "./ShelfHeading";
 
 /** Your books: the one you're reading, then the whole shelf. */
@@ -30,6 +40,9 @@ export function BookShelf() {
   const [dupAsk, setDupAsk] = useState<{ book: Book; answer: (add: boolean) => void } | null>(null);
   const [removeAsk, setRemoveAsk] = useState<Book | null>(null);
   const [menuBook, setMenuBook] = useState<Book | null>(null);
+  const [openSeriesKey, setOpenSeriesKey] = useState<string | null>(null);
+  const [seriesEditBook, setSeriesEditBook] = useState<Book | null>(null);
+  const [creatingSeries, setCreatingSeries] = useState(false);
   const fileInput = useRef<HTMLInputElement>(null);
 
   const load = useCallback(async () => {
@@ -39,7 +52,7 @@ export function BookShelf() {
       supabase.from("progress").select("*"),
       downloadedBookIds(),
     ]);
-    const list = (b.data ?? []) as Book[];
+    const list = enrichBooksWithSeries((b.data ?? []) as Book[]);
     setBooks(list);
     setProgress((p.data ?? []) as Progress[]);
     setDownloaded(ids);
@@ -100,6 +113,58 @@ export function BookShelf() {
     [progress, me, partner?.id],
   );
   const bookMap = useMemo(() => (books ? indexBy(books, (b) => b.id) : null), [books]);
+  const shelfEntries = useMemo(() => (books ? buildShelfEntries(books) : []), [books]);
+  const existingSeries = useMemo(() => (books ? listExistingSeries(books) : []), [books]);
+  const activeSeriesGroup = useMemo(() => {
+    if (!openSeriesKey) return null;
+    for (const entry of shelfEntries) {
+      if (entry.kind === "series" && entry.group.key === openSeriesKey) return entry.group;
+    }
+    return null;
+  }, [shelfEntries, openSeriesKey]);
+
+  const handleSaveBookSeries = useCallback(
+    async (bookId: string, series: string | null, order: number | null) => {
+      const res = await saveBookSeries(bookId, series, order);
+      if (!res.ok) {
+        toast("Couldn’t save series");
+        return;
+      }
+      setBooks((cur) =>
+        cur ? cur.map((b) => (b.id === bookId ? { ...b, ...res.meta } : b)) : cur,
+      );
+      haptic("success");
+      toast(res.meta.series ? `Added to ${res.meta.series}` : "Removed from series");
+    },
+    [toast],
+  );
+
+  const handleUpdateSeriesBatch = useCallback(
+    async (
+      updates: ReadonlyArray<{ bookId: string; series: string | null; seriesOrder: number | null }>,
+      toastMsg: string,
+    ) => {
+      const res = await saveSeriesBatch(updates);
+      if (!res.ok) {
+        toast("Couldn’t update series");
+        return;
+      }
+      const patchById = new Map(
+        updates.map((u) => [u.bookId, { series: u.series, series_order: u.seriesOrder }]),
+      );
+      setBooks((cur) =>
+        cur
+          ? cur.map((b) => {
+              const patch = patchById.get(b.id);
+              return patch ? { ...b, ...patch } : b;
+            })
+          : cur,
+      );
+      haptic("success");
+      toast(toastMsg);
+    },
+    [toast],
+  );
 
   // Keep the books you're reading saved on the phone, so they open without internet
   useEffect(() => {
@@ -195,6 +260,37 @@ export function BookShelf() {
         onAdd={() => (offline ? toast("You’re offline") : fileInput.current?.click())}
       />
 
+      {books && books.length >= 2 && (
+        <div className="mt-3 flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={() => {
+              haptic("tick");
+              setCreatingSeries(true);
+            }}
+            className="flex items-center gap-1.5 rounded-full bg-paper px-3 py-1.5 text-xs font-semibold text-ink ring-1 ring-ink/8 transition-transform duration-150 active:scale-95"
+          >
+            <LayersIcon className="size-3.5 text-lemon-deep" /> Group series
+          </button>
+          {shelfEntries
+            .filter((e): e is Extract<typeof e, { kind: "series" }> => e.kind === "series")
+            .map((e) => (
+              <button
+                key={e.group.key}
+                type="button"
+                onClick={() => {
+                  haptic("tick");
+                  setOpenSeriesKey(e.group.key);
+                }}
+                className="flex items-center gap-1.5 rounded-full bg-lemon/25 px-3 py-1.5 text-xs font-semibold text-ink transition-transform duration-150 active:scale-95"
+              >
+                <span>{e.group.name}</span>
+                <span className="opacity-65 tabular-nums">{e.group.books.length}</span>
+              </button>
+            ))}
+        </div>
+      )}
+
       {books === null ? (
         <div className="mt-5 grid grid-cols-2 gap-x-4 gap-y-8 sm:grid-cols-3">
           {[0, 1, 2].map((i) => (
@@ -210,10 +306,26 @@ export function BookShelf() {
       ) : (
         <div className="mt-5 grid grid-cols-2 gap-x-4 gap-y-8 sm:grid-cols-3">
           {upload?.preview && <UploadingCard preview={upload.preview} progress={upload.progress} />}
-          {books.map((b) => {
+          {shelfEntries.map((entry) => {
+            if (entry.kind === "series") {
+              return (
+                <SeriesStackCard
+                  key={`series-${entry.group.key}`}
+                  group={entry.group}
+                  covers={covers}
+                  myProgressMap={myProgressMap}
+                  partnerProgressMap={partnerProgressMap}
+                  me={me}
+                  partner={partner}
+                  onOpen={() => setOpenSeriesKey(entry.group.key)}
+                />
+              );
+            }
+            const b = entry.book;
             const mine = prog(b.id, me.id);
             const theirs = prog(b.id, partner?.id);
             const bothDone = mine?.finished_at && theirs?.finished_at;
+            const orderTag = formatSeriesOrder(b.series_order);
             return (
               <div
                 key={b.id}
@@ -224,9 +336,15 @@ export function BookShelf() {
                   href={`/read?b=${b.id}`}
                   onPointerEnter={() => void cachedBookFile(b.id)}
                   onFocus={() => void cachedBookFile(b.id)}
-                  className="block active:scale-[0.98] transition-transform"
+                  className="relative block active:scale-[0.98] transition-transform"
                 >
                   <Cover book={b} url={b.cover_path ? covers[b.cover_path] : undefined} />
+                  {b.series && (
+                    <span className="absolute right-2 bottom-2 max-w-[calc(100%-16px)] truncate rounded-full bg-ink/80 px-2 py-0.5 text-[10px] font-semibold text-paper backdrop-blur-xs">
+                      {b.series}
+                      {orderTag ? ` ${orderTag}` : ""}
+                    </span>
+                  )}
                 </Link>
                 <div className="mt-2.5 flex items-start gap-1">
                   <Link href={`/read?b=${b.id}`} className="min-w-0 flex-1">
@@ -275,6 +393,23 @@ export function BookShelf() {
             >
               Our book
             </Link>
+            <button
+              className="flex w-full items-center justify-between gap-2 rounded-2xl bg-ink/5 px-4 py-3.5 text-left font-medium transition-[background-color,transform] duration-150 ease-out hover:bg-ink/8 active:scale-[0.98]"
+              onClick={() => {
+                const b = menuBook;
+                setMenuBook(null);
+                haptic("tick");
+                setSeriesEditBook(b);
+              }}
+            >
+              <span>{menuBook.series ? "Change series" : "Add to series"}</span>
+              {menuBook.series && (
+                <span className="truncate text-xs text-muted">
+                  {menuBook.series}
+                  {formatSeriesOrder(menuBook.series_order) ? ` ${formatSeriesOrder(menuBook.series_order)}` : ""}
+                </span>
+              )}
+            </button>
             <button
               className="w-full rounded-2xl bg-ink/5 px-4 py-3.5 text-left font-medium transition-[background-color,transform] duration-150 ease-out hover:bg-ink/8 active:scale-[0.98]"
               onClick={async () => {
@@ -342,6 +477,35 @@ export function BookShelf() {
         </div>
       </Sheet>
 
+      <SeriesDetailSheet
+        group={activeSeriesGroup}
+        allBooks={books ?? []}
+        covers={covers}
+        myProgressMap={myProgressMap}
+        partnerProgressMap={partnerProgressMap}
+        me={me}
+        partner={partner}
+        onClose={() => setOpenSeriesKey(null)}
+        onOpenBookMenu={(b) => setMenuBook(b)}
+        onUpdateSeriesBatch={handleUpdateSeriesBatch}
+      />
+
+      <BookSeriesSheet
+        book={seriesEditBook}
+        allBooks={books ?? []}
+        existingSeries={existingSeries}
+        onClose={() => setSeriesEditBook(null)}
+        onSave={handleSaveBookSeries}
+      />
+
+      <CreateSeriesSheet
+        open={creatingSeries}
+        books={books ?? []}
+        covers={covers}
+        existingSeries={existingSeries}
+        onClose={() => setCreatingSeries(false)}
+        onSave={handleUpdateSeriesBatch}
+      />
     </>
   );
 }

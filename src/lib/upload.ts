@@ -1,4 +1,5 @@
 import { supabase, BUCKET } from "./supabase";
+import { extractEpubSeries, saveBookSeries } from "./bookSeries";
 import type { Book } from "./types";
 
 type LangMap = string | Record<string, string> | undefined;
@@ -74,6 +75,7 @@ export async function uploadBook(
   }
   const title = lang(parsed.metadata?.title) || file.name.replace(/\.[^.]+$/, "");
   const author = person(parsed.metadata?.author) || null;
+  const detectedSeries = extractEpubSeries(parsed.metadata);
   const coverBlob: Blob | null = await Promise.resolve(parsed.getCover?.()).catch(() => null);
   const cover = coverBlob ? await shrinkCover(coverBlob) : null;
 
@@ -108,7 +110,12 @@ export async function uploadBook(
     await supabase.storage.from(BUCKET).remove(uploaded).catch(() => {});
     throw new Error(`Couldn’t save the book: ${error.message}`);
   }
-  return data as Book;
+  const inserted = data as Book;
+  if (detectedSeries.series) {
+    const res = await saveBookSeries(inserted.id, detectedSeries.series, detectedSeries.series_order);
+    return { ...inserted, ...res.meta };
+  }
+  return inserted;
 }
 
 export async function deleteBook(book: Book) {

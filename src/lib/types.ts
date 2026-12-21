@@ -8,6 +8,8 @@ export type Book = {
   cover_path: string | null;
   uploaded_by: string;
   created_at: string;
+  series?: string | null;
+  series_order?: number | null;
 };
 
 export type Progress = {
