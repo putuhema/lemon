@@ -3,7 +3,7 @@
 /* eslint-disable @typescript-eslint/no-explicit-any -- foliate-js is untyped */
 
 import Link from "next/link";
-import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { memo, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { useLemon } from "@/lib/lemon";
 import { supabase } from "@/lib/supabase";
@@ -26,8 +26,34 @@ import {
   THEMES,
   visibleAnnotations,
   visibleAnnotationsKey,
+  type LineSpacing,
   type Prefs,
 } from "@/lib/readerStyle";
+import {
+  buildTrackMarkers,
+  collapseCached,
+  detectMilestone,
+  didCatchUpToPartner,
+  formatMinutesLeft,
+  isCfiInPageRange,
+  isTypingTarget,
+  makePageRange,
+  milestoneInfo,
+  moodForReaction,
+  splitPageDoodles,
+  updateReadingPace,
+  type ReadingMilestone,
+  type TrackMarker,
+} from "@/lib/readerFun";
+import {
+  AMBIENCE_OPTIONS,
+  DEFAULT_AMBIENCE_PREFS,
+  loadAmbiencePrefs,
+  ReaderAudioEngine,
+  saveAmbiencePrefs,
+  type AmbienceMode,
+  type AmbiencePrefs,
+} from "@/lib/readerAmbience";
 import type {
   Annotation,
   Book,
@@ -40,7 +66,6 @@ import type {
   StickyColor,
   StickyNote,
 } from "@/lib/types";
-import { collapse, compare } from "foliate-js/epubcfi.js";
 import { pct } from "@/lib/format";
 import {
   formatNotesAsMarkdown,
@@ -63,6 +88,14 @@ import { Avatar } from "@/components/Avatar";
 import { BotHead } from "@/components/BotHead";
 import { DoodleOverlay, DoodleSvg, type StudioTool } from "@/components/DoodleCanvas";
 import { InkToolbar } from "@/components/InkToolbar";
+import {
+  BookFinishedCard,
+  ChapterBanner,
+  QuickReactStrip,
+  ReactionBurstLayer,
+  type ChapterBannerData,
+  type SparkItem,
+} from "@/components/ReaderMoments";
 import { Sheet } from "@/components/Sheet";
 import { StickyNoteCard, StickyNoteEditor } from "@/components/StickyNoteCard";
 import { StickyNoteLayer } from "@/components/StickyNoteLayer";
@@ -76,20 +109,31 @@ import {
   XIcon,
   ChevronLeftIcon,
   CopyIcon,
+  HeadphonesIcon,
   ListIcon,
   LocateFixedIcon,
   MessageSquareQuoteIcon,
   PenToolIcon,
   SearchIcon,
+  SparklesIcon,
   StickyNoteIcon,
+  Volume2Icon,
   type LucideIcon,
 } from "lucide-react";
 import { LemonMark } from "@/components/LemonMark";
 import { AnnotationThread, HighlightActionBar, NoteComposer } from "@/components/Notes";
 
-type Loc = { cfi: string; fraction: number; chapter: string | null };
+type Loc = {
+  cfi: string;
+  fraction: number;
+  chapter: string | null;
+  sectionMin?: number | null;
+  totalMin?: number | null;
+};
 type Sel = { index: number; range: Range; text: string };
 type TocItem = { label: string; href: string; subitems?: TocItem[] };
+type SearchGroup = { label: string; subitems: Array<{ cfi: string; excerpt: { pre: string; match: string; post: string } }> };
+type FooterMode = "pct" | "time" | "session";
 
 export default function ReadPage() {
   return (
@@ -146,16 +190,7 @@ function findStoryStart(toc: TocItem[], bookTitle = ""): string | undefined {
 
 /** Is this spot (a CFI) on the page you're looking at? */
 function onPage(cfi: string, pageCfi?: string | null) {
-  if (!pageCfi) return false;
-  try {
-    const at = collapse(cfi);
-    return (
-      compare(at, collapse(pageCfi)) >= 0 &&
-      compare(at, collapse(pageCfi, true)) <= 0
-    );
-  } catch {
-    return false;
-  }
+  return isCfiInPageRange(cfi, makePageRange(pageCfi));
 }
 
 /** Late evening counts as "tonight" until 4 am. */
@@ -206,8 +241,10 @@ function Reader() {
     partner,
     partnerActivity,
     partnerLive,
+    partnerReaction,
     setActivity,
     sendPosition,
+    sendReaction,
     nudge,
     toast,
     colorOf,
@@ -258,7 +295,12 @@ function Reader() {
   const [following, setFollowing] = useState(false);
   const [toc, setToc] = useState<TocItem[]>([]);
   const [bookmarks, setBookmarks] = useState<Bookmark[]>([]);
-  const [tocTab, setTocTab] = useState<"chapters" | "bookmarks">("chapters");
+  const [tocTab, setTocTab] = useState<"chapters" | "bookmarks" | "search">("chapters");
+  const [bookQuery, setBookQuery] = useState("");
+  const [bookSearchHits, setBookSearchHits] = useState<SearchGroup[]>([]);
+  const [bookSearching, setBookSearching] = useState(false);
+  const [bookSearchPct, setBookSearchPct] = useState(0);
+  const searchRunRef = useRef(0);
   const [returnTo, setReturnTo] = useState<{
     cfi: string;
     label: string;
@@ -268,8 +310,25 @@ function Reader() {
   const [peek, setPeek] = useState<Peek | null>(null);
   const [goodnight, setGoodnight] = useState(false);
   const [cardFor, setCardFor] = useState<Annotation | null>(null);
+  const [sparks, setSparks] = useState<SparkItem[]>([]);
+  const [chapterBanner, setChapterBanner] = useState<ChapterBannerData | null>(null);
+  const [finishedCelebration, setFinishedCelebration] = useState(false);
+  const [sessionPages, setSessionPages] = useState(0);
+  const [todayPages, setTodayPages] = useState(0);
+  const [footerMode, setFooterMode] = useState<FooterMode>("pct");
+  const [ambience, setAmbience] = useState<AmbiencePrefs>(DEFAULT_AMBIENCE_PREFS);
+  const audioRef = useRef<ReaderAudioEngine | null>(null);
+  const ambienceRef = useRef<AmbiencePrefs>(DEFAULT_AMBIENCE_PREFS);
   const peekTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const bannerTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const pageTurns = useRef(0);
+  const lastTurnAtRef = useRef<number | null>(null);
+  const paceSecRef = useRef<number | null>(null);
+  const prevChapterRef = useRef<string | null>(null);
+  const milestonesHitRef = useRef<Set<ReadingMilestone>>(new Set());
+  const caughtUpPartnerRef = useRef(false);
+  const cfiSectionCacheRef = useRef<Map<string, number>>(new Map());
+  const modalOpenRef = useRef(false);
 
   /** A bot peeks in from the page edge for a moment. */
   const showPeek = useCallback((p: Omit<Peek, "key">) => {
@@ -277,6 +336,89 @@ function Reader() {
     setPeek({ ...p, key: Date.now() });
     peekTimer.current = setTimeout(() => setPeek(null), 2700);
   }, []);
+
+  const showBanner = useCallback((eyebrow: string, title: string, meta?: string) => {
+    if (bannerTimer.current) clearTimeout(bannerTimer.current);
+    setChapterBanner({ key: Date.now(), eyebrow, title, meta });
+    bannerTimer.current = setTimeout(() => setChapterBanner(null), 2900);
+  }, []);
+
+  const launchSpark = useCallback((emoji: string, side: "left" | "right" = "right") => {
+    const base = `${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+    const burst: SparkItem[] = [0, 1, 2].map((idx) => ({
+      id: `${base}-${idx}`,
+      emoji,
+      side,
+      drift: idx * 14 + Math.round(Math.random() * 10),
+    }));
+    setSparks((cur) => [...cur.slice(-9), ...burst]);
+    setTimeout(() => {
+      const ids = new Set(burst.map((b) => b.id));
+      setSparks((cur) => cur.filter((s) => !ids.has(s.id)));
+    }, 1550);
+  }, []);
+
+  const tossReaction = useCallback(
+    (emoji: string) => {
+      haptic("tap");
+      launchSpark(emoji, "right");
+      if (partnerHereRef.current) {
+        sendReaction(id, emoji);
+      } else if (meRef.current) {
+        showPeek({ color: meRef.current.color, mood: moodForReaction(emoji), side: "left", label: meRef.current.name, bubble: emoji });
+      }
+    },
+    [id, launchSpark, sendReaction, showPeek],
+  );
+
+  // Load saved ambience preferences & manage Web Audio lifecycle cleanly
+  useEffect(() => {
+    const saved = loadAmbiencePrefs();
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- hydrate client-only audio settings
+    setAmbience(saved);
+    ambienceRef.current = saved;
+    const engine = new ReaderAudioEngine();
+    audioRef.current = engine;
+    const onVis = () => {
+      if (document.visibilityState === "hidden") engine.pause();
+      else engine.resume();
+    };
+    document.addEventListener("visibilitychange", onVis);
+    return () => {
+      document.removeEventListener("visibilitychange", onVis);
+      engine.destroy();
+      audioRef.current = null;
+      if (peekTimer.current) clearTimeout(peekTimer.current);
+      if (bannerTimer.current) clearTimeout(bannerTimer.current);
+    };
+  }, []);
+
+  const updateAmbience = useCallback((patch: Partial<AmbiencePrefs>) => {
+    setAmbience((prev) => {
+      const next = { ...prev, ...patch };
+      ambienceRef.current = next;
+      saveAmbiencePrefs(next);
+      audioRef.current?.setMode(next.mode, next.volume);
+      return next;
+    });
+  }, []);
+
+  // Receive live reactions from partner on this book
+  const lastReactionIdRef = useRef<string | null>(null);
+  useEffect(() => {
+    if (!partnerReaction || partnerReaction.bookId !== id || !partner) return;
+    if (lastReactionIdRef.current === partnerReaction.id) return;
+    lastReactionIdRef.current = partnerReaction.id;
+    haptic("bump");
+    launchSpark(partnerReaction.emoji, "right");
+    showPeek({
+      color: partner.color,
+      mood: moodForReaction(partnerReaction.emoji),
+      side: "right",
+      label: partner.name,
+      bubble: partnerReaction.emoji,
+    });
+  }, [partnerReaction, id, partner, launchSpark, showPeek]);
 
   // Refs for use inside foliate's event listeners (registered once per book)
   const locRef = useRef<Loc | null>(null);
@@ -301,6 +443,14 @@ function Reader() {
     partnerRef.current = partner;
     toastRef.current = toast;
     colorOfRef.current = colorOf;
+    modalOpenRef.current =
+      panel !== null ||
+      composer ||
+      !!openCfi ||
+      !!editingSticky ||
+      !!draftStickyPos ||
+      !!cardFor ||
+      finishedCelebration;
   });
 
   const offline = useOffline();
@@ -326,6 +476,7 @@ function Reader() {
   const onPagesLogged = useCallback(
     async (total: number | null, turned: number) => {
       if (total === null) return;
+      setTodayPages(total);
       const before = total - turned;
       // Celebrate the moment today's reading counts
       if (
@@ -335,12 +486,20 @@ function Reader() {
         partnerRef.current
       ) {
         haptic("success");
+        launchSpark("🍋", "right");
         const since = addDays(localDay(), -400);
         const { data } = await supabase
           .from("reading_days")
           .select("reader_id,day,pages")
           .gte("day", since);
         const s = computeStreak(data ?? [], meRef.current.id, partnerRef.current.id);
+        showPeek({
+          color: meRef.current.color,
+          mood: "happy",
+          side: "left",
+          label: meRef.current.name,
+          bubble: s.partnerToday ? `Day ${s.current} 🍋` : "Today’s 🍋 ✓",
+        });
         toastRef.current(
           s.partnerToday
             ? `The tree grew 🍋 Day ${s.current}`
@@ -348,7 +507,7 @@ function Reader() {
         );
       }
     },
-    [],
+    [launchSpark, showPeek],
   );
 
   const saveNow = useCallback(async () => {
@@ -359,10 +518,8 @@ function Reader() {
     if (!l || !meNow) return;
     if (!finishedRef.current && l.fraction >= 0.99) {
       finishedRef.current = new Date().toISOString();
-      toastRef.current("You finished 🎉", {
-        label: "Our book",
-        href: `/book?b=${id}`,
-      });
+      haptic("success");
+      setFinishedCelebration(true);
     }
     const turned = pagesRef.current;
     pagesRef.current = 0;
@@ -402,17 +559,23 @@ function Reader() {
     let cancelled = false;
     let view: any = null;
 
-    // Start the slow parts right away; they don't need the book's details
+    // Start the slow parts right away; preload paginator + epub in parallel to avoid import waterfall
     const cachedFile = cachedBookFile(id);
     const engine = Promise.all([
       import("foliate-js/view.js"),
       import("foliate-js/overlayer.js"),
+      import("foliate-js/paginator.js"),
+      import("foliate-js/epub.js"),
     ]);
     engine.catch(() => {}); // a failure is reported when it's awaited below
+    cfiSectionCacheRef.current = new Map();
+    milestonesHitRef.current = new Set();
+    caughtUpPartnerRef.current = false;
+    prevChapterRef.current = null;
 
     (async () => {
       try {
-        // Start bookmarks in parallel (doesn't wait on book metadata)
+        // Hydrate bookmarks, annotations, stickies, doodles & today's page count in parallel WITHOUT blocking page 1!
         supabase
           .from("bookmarks")
           .select("*")
@@ -423,16 +586,44 @@ function Reader() {
             ({ data }) =>
               !cancelled && setBookmarks((data ?? []) as Bookmark[]),
           );
-        const [b, progs, a, st, dd] = await Promise.all([
+        supabase
+          .from("reading_days")
+          .select("pages")
+          .eq("reader_id", me.id)
+          .eq("day", localDay())
+          .maybeSingle()
+          .then(({ data }) => !cancelled && setTodayPages((data?.pages as number | undefined) ?? 0));
+        supabase
+          .from("annotations")
+          .select("*")
+          .eq("book_id", id)
+          .order("fraction")
+          .then(({ data }) => {
+            if (cancelled) return;
+            const annList = enrichAnnotations((data ?? []) as Annotation[]);
+            setAnns(annList);
+            if (annList.length) {
+              supabase
+                .from("replies")
+                .select("*")
+                .in("annotation_id", annList.map((x) => x.id))
+                .order("created_at")
+                .then(
+                  ({ data: repData }) => !cancelled && setReplies((repData ?? []) as Reply[]),
+                );
+            }
+          });
+        loadStickyNotes({ bookId: id })
+          .then((st) => !cancelled && setStickies(st))
+          .catch(() => {});
+        loadPageDoodles({ bookId: id })
+          .then((dd) => !cancelled && setDoodles(dd))
+          .catch(() => {});
+
+        // Critical path for first page: ONLY book metadata + reading progress + file + engine
+        const [b, progs] = await Promise.all([
           supabase.from("books").select("*").eq("id", id).single(),
           supabase.from("progress").select("*").eq("book_id", id),
-          supabase
-            .from("annotations")
-            .select("*")
-            .eq("book_id", id)
-            .order("fraction"),
-          loadStickyNotes({ bookId: id }),
-          loadPageDoodles({ bookId: id }),
         ]);
         if (!b.data) throw new Error("This book isn’t on your shelf anymore.");
         if (cancelled) return;
@@ -447,21 +638,6 @@ function Reader() {
         maxRef.current = mine?.max_fraction ?? 0;
         finishedRef.current = mine?.finished_at ?? null;
         setMaxFraction(maxRef.current);
-        const annList = enrichAnnotations((a.data ?? []) as Annotation[]);
-        setAnns(annList);
-        setStickies(st);
-        setDoodles(dd);
-        // Replies are only needed once a note is opened, so the book doesn't wait for them
-        if (annList.length) {
-          supabase
-            .from("replies")
-            .select("*")
-            .in("annotation_id", annList.map((x) => x.id))
-            .order("created_at")
-            .then(
-              ({ data }) => !cancelled && setReplies((data ?? []) as Reply[]),
-            );
-        }
 
         const file = await loadBookFile(id, b.data.file_path, cachedFile).catch(
           (e) => {
@@ -490,53 +666,93 @@ function Reader() {
         r.setStyles?.(bookCSS(prefsRef.current));
 
         view.addEventListener("relocate", (e: CustomEvent) => {
-          const { fraction, cfi, tocItem } = e.detail;
+          const { fraction, cfi, tocItem, time } = e.detail;
+          const chapter = tocItem?.label?.trim() || null;
           const l: Loc = {
             cfi,
             fraction,
-            chapter: tocItem?.label?.trim() || null,
+            chapter,
+            sectionMin: typeof time?.section === "number" ? time.section : null,
+            totalMin: typeof time?.total === "number" ? time.total : null,
           };
           locRef.current = l;
           setLoc(l);
           // Reading page by page moves your "read up to here" mark. Big jumps (slider, jumping
           // to your partner) don't, so you don't see their notes on pages you skipped.
           const last = lastFractionRef.current;
-          // A forward page turn counts toward today's reading streak
-          if (last !== null && fraction > last && fraction - last < 0.02) pagesRef.current++;
-          if (
-            last !== null &&
-            fraction > maxRef.current &&
-            fraction - last > 0 &&
-            fraction - last < 0.02
-          ) {
+          const isStep = last !== null && fraction !== last && Math.abs(fraction - last) < 0.02;
+          const isForwardStep = isStep && fraction > last;
+          const now = Date.now();
+          if (isStep) {
+            if (lastTurnAtRef.current !== null) {
+              paceSecRef.current = updateReadingPace(paceSecRef.current, (now - lastTurnAtRef.current) / 1000);
+            }
+            lastTurnAtRef.current = now;
+            if (ambienceRef.current.pageSound) audioRef.current?.playPageWhisper();
+          } else if (lastTurnAtRef.current === null) {
+            lastTurnAtRef.current = now;
+          }
+          // A forward page turn counts toward today's reading streak & session counter
+          if (isForwardStep) {
+            pagesRef.current++;
+            setSessionPages((n) => n + 1);
+          }
+          if (isForwardStep && fraction > maxRef.current) {
             maxRef.current = fraction;
             setMaxFraction(fraction);
           }
           // Swiping turns pages without a tap: give those a tick too (Android)
-          if (
-            last !== null &&
-            fraction !== last &&
-            Math.abs(fraction - last) < 0.02 &&
-            sinceLastHaptic() > 500
-          ) {
+          if (isStep && sinceLastHaptic() > 500) {
             haptic("tick");
           }
-          if (
-            last !== null &&
-            fraction !== last &&
-            Math.abs(fraction - last) < 0.02
-          )
-            pageTurns.current++;
+          if (isStep) pageTurns.current++;
+
+          // Fun reading moments on genuine forward page turns: milestones, partner catch-up & chapter transitions
+          if (isForwardStep) {
+            const m = detectMilestone(last, fraction, milestonesHitRef.current);
+            if (m) {
+              milestonesHitRef.current.add(m);
+              const info = milestoneInfo(m);
+              haptic("success");
+              launchSpark("🍋", "right");
+              showBanner(info.subtitle, info.title);
+              if (meRef.current) {
+                showPeek({
+                  color: meRef.current.color,
+                  mood: info.mood,
+                  side: "left",
+                  label: meRef.current.name,
+                  bubble: info.badge,
+                });
+              }
+            } else if (
+              !caughtUpPartnerRef.current &&
+              partnerRef.current &&
+              didCatchUpToPartner(last, fraction, partnerPosRef.current?.fraction)
+            ) {
+              caughtUpPartnerRef.current = true;
+              haptic("bump");
+              launchSpark("💛", "right");
+              showPeek({
+                color: partnerRef.current.color,
+                mood: "love",
+                side: "right",
+                label: partnerRef.current.name,
+                bubble: "Caught up! 💛",
+              });
+              showBanner("Reading together", `You caught up with ${partnerRef.current.name}!`);
+            } else if (chapter && prevChapterRef.current && chapter !== prevChapterRef.current) {
+              const meta = formatMinutesLeft(l.sectionMin) ?? pct(fraction);
+              showBanner("New chapter", chapter, meta);
+            }
+          }
+          if (chapter) prevChapterRef.current = chapter;
+
           lastFractionRef.current = fraction;
           scheduleSave();
-          if (partnerHereRef.current) sendPosition({ bookId: id, ...l });
+          if (partnerHereRef.current) sendPosition({ bookId: id, cfi: l.cfi, fraction: l.fraction, chapter: l.chapter });
           // After a jump, offer "back" until you've read a few pages in the new spot
-          if (
-            returnTurns.current !== null &&
-            last !== null &&
-            Math.abs(fraction - last) < 0.02 &&
-            fraction !== last
-          ) {
+          if (returnTurns.current !== null && isStep) {
             returnTurns.current++;
             if (returnTurns.current >= 3) {
               returnTurns.current = null;
@@ -585,9 +801,27 @@ function Reader() {
           doc.addEventListener("keydown", onKey);
         });
 
-        view.addEventListener("create-overlay", () => {
-          for (const a of visibleRef.current)
-            view.addAnnotation({ value: a.cfi }).catch?.(() => {});
+        // Section-scoped overlay hydration: only add unique CFIs belonging to the loaded section
+        view.addEventListener("create-overlay", (e: CustomEvent) => {
+          const sectionIndex = e.detail?.index as number | undefined;
+          const cache = cfiSectionCacheRef.current;
+          for (const cfi of byCfiRef.current.keys()) {
+            if (typeof sectionIndex === "number") {
+              let idx = cache.get(cfi);
+              if (idx === undefined) {
+                try {
+                  const res = view.resolveCFI(cfi);
+                  if (typeof res?.index === "number") {
+                    const resolvedIdx: number = res.index;
+                    idx = resolvedIdx;
+                    cache.set(cfi, resolvedIdx);
+                  }
+                } catch {}
+              }
+              if (idx !== undefined && idx !== sectionIndex) continue;
+            }
+            view.addAnnotation({ value: cfi }).catch?.(() => {});
+          }
         });
         view.addEventListener("draw-annotation", (e: CustomEvent) => {
           const { draw, annotation } = e.detail;
@@ -630,8 +864,24 @@ function Reader() {
     })();
 
     function onKey(e: KeyboardEvent) {
-      if (e.key === "ArrowLeft") viewRef.current?.goLeft();
-      if (e.key === "ArrowRight") viewRef.current?.goRight();
+      if (isTypingTarget(e.target) || modalOpenRef.current) return;
+      if (e.key === "Escape") {
+        setChrome(false);
+        setStudioActive(false);
+        return;
+      }
+      if (e.metaKey || e.ctrlKey || e.altKey) return;
+      if (e.key === "ArrowLeft" || e.key === "PageUp") {
+        e.preventDefault();
+        viewRef.current?.goLeft();
+      } else if (e.key === "ArrowRight" || e.key === "PageDown") {
+        e.preventDefault();
+        viewRef.current?.goRight();
+      } else if (e.key === " ") {
+        e.preventDefault();
+        if (e.shiftKey) viewRef.current?.goLeft();
+        else viewRef.current?.goRight();
+      }
     }
     window.addEventListener("keydown", onKey);
 
@@ -649,7 +899,7 @@ function Reader() {
   }, [id, me?.id, partner?.id]);
 
   // ---- Theme ----------------------------------------------------------------
-  const theme = THEMES[prefs.theme];
+  const theme = THEMES[prefs.theme] ?? THEMES.paper;
   const g = prefs.theme === "night" ? readerGlassDark : readerGlass;
   useEffect(() => {
     const view = viewRef.current;
@@ -916,39 +1166,61 @@ function Reader() {
     ]);
   }
 
-  // Bookmarks, stickies, and doodles on the page you're looking at
+  // Bookmarks, stickies, and doodles on the page you're looking at — precompute page CFI range once per turn
   const pageCfi = loc?.cfi;
-  const currentPageKey = useMemo(() => {
-    if (!pageCfi) return "";
-    try {
-      return collapse(pageCfi);
-    } catch {
-      return pageCfi;
-    }
-  }, [pageCfi]);
+  const pageRange = useMemo(() => makePageRange(pageCfi), [pageCfi]);
+  const currentPageKey = pageRange?.start ?? pageCfi ?? "";
 
   const pageStickies = useMemo(
-    () => (pageCfi ? visibleStickies.filter((s) => s.cfi && onPage(s.cfi, pageCfi)) : []),
-    [visibleStickies, pageCfi],
+    () => (pageRange ? visibleStickies.filter((s) => isCfiInPageRange(s.cfi, pageRange)) : []),
+    [visibleStickies, pageRange],
   );
-  const pageMyStrokes = useMemo(
-    () =>
-      pageCfi && me
-        ? visibleDoodles
-            .filter((d) => d.reader_id === me.id && d.cfi && onPage(d.cfi, pageCfi))
-            .flatMap((d) => d.strokes)
-        : [],
-    [visibleDoodles, pageCfi, me],
+  const { mine: pageMyStrokes, partner: pagePartnerStrokes } = useMemo(
+    () => splitPageDoodles(visibleDoodles, me?.id, pageRange),
+    [visibleDoodles, me?.id, pageRange],
   );
-  const pagePartnerStrokes = useMemo(
-    () =>
-      pageCfi && me
-        ? visibleDoodles
-            .filter((d) => d.reader_id !== me.id && d.cfi && onPage(d.cfi, pageCfi))
-            .flatMap((d) => d.strokes)
-        : [],
-    [visibleDoodles, pageCfi, me],
+  const trackMarkers = useMemo(
+    () => buildTrackMarkers(anns, stickies, me?.id, seenUpTo, colorOf),
+    [anns, stickies, me?.id, seenUpTo, colorOf],
   );
+
+  // Full-text book search powered by foliate-js
+  const runBookSearch = useCallback(async (rawQuery: string) => {
+    const view = viewRef.current;
+    const q = rawQuery.trim();
+    const runId = ++searchRunRef.current;
+    if (!view || q.length < 2) {
+      view?.clearSearch?.();
+      setBookSearchHits([]);
+      setBookSearching(false);
+      setBookSearchPct(0);
+      return;
+    }
+    setBookSearching(true);
+    setBookSearchHits([]);
+    setBookSearchPct(0);
+    const groups: SearchGroup[] = [];
+    try {
+      for await (const res of view.search({ query: q })) {
+        if (searchRunRef.current !== runId) return;
+        if (res === "done") break;
+        if (typeof res?.progress === "number") {
+          setBookSearchPct(res.progress);
+        } else if (res?.subitems?.length) {
+          groups.push({ label: res.label || "Match", subitems: res.subitems.slice(0, 12) });
+          setBookSearchHits([...groups]);
+          if (groups.length >= 25) break;
+        }
+      }
+    } catch {
+      // ignore search cancellation
+    } finally {
+      if (searchRunRef.current === runId) {
+        setBookSearching(false);
+        setBookSearchPct(1);
+      }
+    }
+  }, []);
 
   const commitBookStrokes = useCallback(
     (cfi: string, fraction: number, nextStrokes: InkStroke[], recordHistory = true) => {
@@ -1063,33 +1335,25 @@ function Reader() {
     toast("Copied notes as Markdown");
   };
   const pageBookmarks = useMemo(() => {
-    if (!pageCfi) return [];
-    try {
-      const start = collapse(pageCfi);
-      const end = collapse(pageCfi, true);
-      return bookmarks.filter(
-        (b) => compare(b.cfi, start) >= 0 && compare(b.cfi, end) <= 0,
-      );
-    } catch {
-      return [];
-    }
-  }, [pageCfi, bookmarks]);
+    if (!pageRange) return [];
+    return bookmarks.filter((b) => isCfiInPageRange(b.cfi, pageRange));
+  }, [pageRange, bookmarks]);
 
   // Reaching a note they left: your bot gets heart eyes (once per note)
   useEffect(() => {
-    if (status !== "ready" || !pageCfi || !partner || !me || showTip) return;
+    if (status !== "ready" || !pageRange || !partner || !me || showTip) return;
     const fresh = visible.filter(
       (a) =>
         a.reader_id === partner.id &&
         (a.note || a.emoji) &&
         !seen().has(a.id) &&
-        onPage(a.cfi, pageCfi),
+        isCfiInPageRange(a.cfi, pageRange),
     );
     if (!fresh.length) return;
     markSeen(fresh.map((a) => a.id));
     // eslint-disable-next-line react-hooks/set-state-in-effect -- a reaction to arriving on a page
-    showPeek({ color: me.color, mood: "love", side: "left", label: me.name });
-  }, [pageCfi, visible, status, partner, me, showTip, showPeek]);
+    showPeek({ color: me.color, mood: "love", side: "left", label: me.name, bubble: fresh[0].emoji ?? "💛" });
+  }, [pageRange, visible, status, partner, me, showTip, showPeek]);
 
   // Late at night, after a few pages: offer a goodnight bookmark (once a night)
   useEffect(() => {
@@ -1136,7 +1400,7 @@ function Reader() {
       .insert({
         book_id: id,
         reader_id: me.id,
-        cfi: collapse(l.cfi),
+        cfi: collapseCached(l.cfi),
         fraction: l.fraction,
         chapter: l.chapter,
         excerpt,
@@ -1167,11 +1431,20 @@ function Reader() {
   };
 
   const openList = openCfi ? (byCfi.get(openCfi) ?? []) : [];
+  const totalPagesToday = Math.max(todayPages, sessionPages);
+  const dailyGoalPct = Math.min(1, totalPagesToday / PAGES_PER_DAY);
+  const chapterTimeLabel = formatMinutesLeft(loc?.sectionMin);
+  const bookTimeLabel = formatMinutesLeft(loc?.totalMin);
 
   if (!me || !partner) return <div className="fixed inset-0 bg-cream" />;
 
   return (
     <div className="fixed inset-0 overflow-hidden" style={{ background: theme.bg, color: theme.fg }}>
+      {/* Subtle warm paper grain overlay when enabled on light themes */}
+      {prefs.paperGrain && prefs.theme !== "night" && (
+        <div aria-hidden className="reader-paper-grain pointer-events-none absolute inset-0 z-[1]" />
+      )}
+
       {/* The book */}
       <div
         ref={hostRef}
@@ -1238,63 +1511,126 @@ function Reader() {
         </div>
       )}
 
-      {/* Quiet footer: chapter + progress */}
+      {/* Quiet footer: chapter + interactive progress (tap to cycle % / time left / session pages) */}
       {status === "ready" && !chrome && (
         <div
           className="pointer-events-none absolute inset-x-0 flex items-center justify-between gap-4 px-6 text-[11px]"
           style={{ bottom: "env(safe-area-inset-bottom)", height: 40, color: theme.muted }}
         >
-          <span className="truncate">{loc?.chapter ?? ""}</span>
-          <span className="flex shrink-0 items-center gap-2 tabular-nums">
-            {partnerPos && (
-              <span className="flex items-center gap-1">
-                <span className="inline-block size-2 rounded-full" style={{ background: partner.color }} />
-                {pct(partnerPos.fraction)}
-              </span>
+          <span className="flex min-w-0 items-center gap-1.5 truncate">
+            {ambience.mode !== "off" && (
+              <button
+                type="button"
+                onClick={() => {
+                  haptic("tick");
+                  setPanel("type");
+                }}
+                className="pointer-events-auto inline-flex shrink-0 items-center gap-1 rounded-full px-1.5 py-0.5 text-[10px] font-medium opacity-80 transition-transform duration-150 active:scale-95"
+                style={{ background: "rgba(127,127,127,0.14)" }}
+                aria-label="Reading ambience active"
+              >
+                <HeadphonesIcon className="size-2.5" />
+              </button>
             )}
-            <span className="flex items-center gap-1">
-              <span className="inline-block size-2 rounded-full" style={{ background: me.color }} />
-              {pct(loc?.fraction)}
-            </span>
+            <span className="truncate">{loc?.chapter ?? ""}</span>
           </span>
+          <button
+            type="button"
+            onClick={(e) => {
+              e.stopPropagation();
+              haptic("tick");
+              setFooterMode((m) => (m === "pct" ? "time" : m === "time" ? "session" : "pct"));
+            }}
+            className="pointer-events-auto flex shrink-0 items-center gap-2 rounded-full py-1 pl-2 tabular-nums transition-transform duration-150 active:scale-95"
+            aria-label="Cycle reading progress display"
+          >
+            {footerMode === "time" ? (
+              <span>{chapterTimeLabel ? `${chapterTimeLabel} in ch.` : bookTimeLabel ?? pct(loc?.fraction)}</span>
+            ) : footerMode === "session" ? (
+              <span>
+                {sessionPages > 0 ? `+${sessionPages}p` : "Just started"} ·{" "}
+                {totalPagesToday >= PAGES_PER_DAY ? "🍋 ✓" : `${totalPagesToday}/${PAGES_PER_DAY} 🍋`}
+              </span>
+            ) : (
+              <>
+                {partnerPos && (
+                  <span className="flex items-center gap-1">
+                    <span className="inline-block size-2 rounded-full" style={{ background: partner.color }} />
+                    {pct(partnerPos.fraction)}
+                  </span>
+                )}
+                <span className="flex items-center gap-1">
+                  <span className="inline-block size-2 rounded-full" style={{ background: me.color }} />
+                  {pct(loc?.fraction)}
+                </span>
+              </>
+            )}
+          </button>
         </div>
       )}
 
-      {/* Bookmark ribbon on the page corner */}
+      {/* Bookmark ribbon on the page corner (unfurls smoothly, tap to toggle) */}
       {status === "ready" && pageBookmarks.length > 0 && (
-        <svg
-          viewBox="0 0 16 28"
-          width="16"
-          height="28"
-          aria-hidden
-          className={`pointer-events-none absolute right-6 z-10 transition-opacity duration-200 motion-reduce:transition-none ${chrome ? "opacity-0" : ""}`}
+        <button
+          type="button"
+          onClick={(e) => {
+            e.stopPropagation();
+            setTocTab("bookmarks");
+            setPanel("toc");
+          }}
+          aria-label="Open bookmarks"
+          className={`ribbon-unfurl absolute right-6 z-10 transition-opacity duration-200 motion-reduce:transition-none ${chrome ? "pointer-events-none opacity-0" : ""}`}
           style={{ top: "env(safe-area-inset-top)" }}
         >
-          <path d="M0 0 H16 V28 L8 21 L0 28 Z" fill={me.color} />
-        </svg>
+          <svg viewBox="0 0 16 28" width="16" height="28" aria-hidden>
+            <path d="M0 0 H16 V28 L8 21 L0 28 Z" fill={me.color} />
+          </svg>
+        </button>
       )}
 
-      {/* Live pill: partner is in this book right now */}
+      {/* Live pill: partner is in this book right now (+ one-tap emoji spark!) */}
       {status === "ready" && partnerHere && (
-        <button
-          onClick={() => setPanel("live")}
-          className={`absolute left-1/2 z-20 flex h-9 max-w-[calc(100vw-24px)] -translate-x-1/2 items-center gap-2 rounded-full pr-3.5 pl-1 text-xs font-medium transition-[translate,opacity] duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none ${g} ${
+        <div
+          className={`absolute left-1/2 z-20 flex h-9 max-w-[calc(100vw-24px)] -translate-x-1/2 items-center gap-1 rounded-full p-1 text-xs font-medium transition-[translate,opacity] duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none ${g} ${
             chrome ? "pointer-events-none -translate-y-3 opacity-0" : ""
           }`}
           style={{ top: "calc(env(safe-area-inset-top) + 10px)", color: theme.fg }}
         >
-          <span className="live-pulse shrink-0 rounded-full">
-            <Avatar reader={partner} size={26} mood="reading" />
-          </span>
-          <span className="truncate">
-            {following
-              ? `Following ${partner.name}`
-              : partnerFollowingMe
-                ? `${partner.name} is following you`
-                : `${partner.name} is here`}
-          </span>
-        </button>
+          <button
+            type="button"
+            onClick={() => setPanel("live")}
+            className="flex min-w-0 items-center gap-2 rounded-full pr-2 pl-0.5 transition-transform duration-150 active:scale-95"
+          >
+            <span className="live-pulse shrink-0 rounded-full">
+              <Avatar reader={partner} size={26} mood="reading" />
+            </span>
+            <span className="truncate">
+              {following
+                ? `Following ${partner.name}`
+                : partnerFollowingMe
+                  ? `${partner.name} is following you`
+                  : `${partner.name} is here`}
+            </span>
+          </button>
+          <button
+            type="button"
+            onClick={() => tossReaction("💛")}
+            aria-label={`Send a heart spark to ${partner.name}`}
+            className="grid size-7 shrink-0 place-items-center rounded-full text-sm transition-transform duration-150 active:scale-90"
+            style={{ background: "rgba(245, 203, 46, 0.25)" }}
+          >
+            💛
+          </button>
+        </div>
       )}
+
+      {/* Brief chapter transition / milestone banner (hidden while chrome or live pill occupies top) */}
+      {status === "ready" && !chrome && !partnerHere && (
+        <ChapterBanner banner={chapterBanner} glassClass={g} fg={theme.fg} muted={theme.muted} />
+      )}
+
+      {/* Rising emoji sparks along the page margin */}
+      <ReactionBurstLayer sparks={sparks} />
 
       {/* Floating controls: slide in when you tap the middle of the page */}
       {status === "ready" && (
@@ -1393,6 +1729,25 @@ function Reader() {
               className={`pointer-events-auto w-full max-w-lg rounded-[28px] px-4 pt-3 pb-1.5 ${g}`}
               style={{ color: theme.fg }}
             >
+              {/* Daily Lemon Tree progress & chapter estimate pill */}
+              <div className="mb-1 flex items-center justify-between gap-2 text-[11px]" style={{ color: theme.muted }}>
+                <span className="flex items-center gap-1.5 truncate">
+                  <span className="inline-flex h-1.5 w-10 overflow-hidden rounded-full" style={{ background: "rgba(127,127,127,0.2)" }}>
+                    <span
+                      className="h-full rounded-full bg-lemon transition-transform duration-200 ease-out origin-left"
+                      style={{ width: "100%", transform: `scaleX(${Math.max(0.08, dailyGoalPct)})` }}
+                    />
+                  </span>
+                  <span className="truncate tabular-nums">
+                    {totalPagesToday >= PAGES_PER_DAY
+                      ? `Today’s 🍋 grown${sessionPages > 0 ? ` · +${sessionPages}p` : ""}`
+                      : `${totalPagesToday}/${PAGES_PER_DAY} pages for today’s 🍋`}
+                  </span>
+                </span>
+                <span className="shrink-0 tabular-nums">
+                  {chapterTimeLabel ?? bookTimeLabel ?? ""}
+                </span>
+              </div>
               <ProgressTrack
                 me={{ color: me.color, fraction: loc?.fraction ?? 0 }}
                 partner={
@@ -1400,6 +1755,7 @@ function Reader() {
                     ? { color: partner.color, fraction: partnerPos.fraction, name: partner.name }
                     : null
                 }
+                markers={trackMarkers}
                 onSeek={(f) => {
                   rememberSpot();
                   setFollowing(false);
@@ -1673,6 +2029,16 @@ function Reader() {
 
       <QuoteCard annotation={cardFor} book={book} me={me} partner={partner} onClose={() => setCardFor(null)} />
 
+      <BookFinishedCard
+        open={finishedCelebration}
+        book={book}
+        me={me}
+        partner={partner}
+        stats={{ sessionPages, highlights: visible.length, stickies: visibleStickies.length }}
+        dark={prefs.theme === "night"}
+        onClose={() => setFinishedCelebration(false)}
+      />
+
       <Sheet
         open={panel === "notes"}
         onClose={() => setPanel(null)}
@@ -1850,16 +2216,17 @@ function Reader() {
       </Sheet>
 
       <Sheet open={panel === "toc"} onClose={() => setPanel(null)} tone={prefs.theme === "night" ? "dark" : "light"}>
-        <div className="mb-4 grid grid-cols-2 rounded-full p-1 text-sm font-medium" style={{ background: "rgba(127,127,127,.12)" }}>
+        <div className="mb-4 grid grid-cols-3 rounded-full p-1 text-xs font-medium sm:text-sm" style={{ background: "rgba(127,127,127,.12)" }}>
           {(
             [
               ["chapters", "Chapters"],
               [
                 "bookmarks",
                 bookmarks.length
-                  ? `Bookmarks · ${bookmarks.length}`
+                  ? `Saved · ${bookmarks.length}`
                   : "Bookmarks",
               ],
+              ["search", "Search"],
             ] as const
           ).map(([key, label]) => (
             <button
@@ -1883,6 +2250,60 @@ function Reader() {
               setChrome(false);
             }}
           />
+        ) : tocTab === "search" ? (
+          <div className="space-y-3">
+            <form
+              className="flex gap-2"
+              onSubmit={(e) => {
+                e.preventDefault();
+                void runBookSearch(bookQuery);
+              }}
+            >
+              <div className="relative min-w-0 flex-1">
+                <SearchIcon className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 opacity-45" />
+                <input
+                  value={bookQuery}
+                  onChange={(e) => setBookQuery(e.target.value)}
+                  placeholder="Find a word or quote in this book…"
+                  className="w-full rounded-full border border-current/15 bg-transparent py-2 pr-3 pl-9 text-sm outline-none focus:border-lemon-deep"
+                />
+              </div>
+              <button
+                type="submit"
+                disabled={bookQuery.trim().length < 2 || bookSearching}
+                className="shrink-0 rounded-full bg-lemon px-4 text-xs font-semibold text-on-lemon transition-transform duration-150 active:scale-95 disabled:opacity-50"
+              >
+                {bookSearching ? `${Math.round(bookSearchPct * 100)}%` : "Find"}
+              </button>
+            </form>
+            {bookSearchHits.length === 0 && !bookSearching && (
+              <p className="py-6 text-center text-sm opacity-60">
+                {bookQuery.trim().length >= 2 && bookSearchPct >= 1
+                  ? "No matches found in this book"
+                  : "Search any character, line, or phrase"}
+              </p>
+            )}
+            <div className="space-y-3">
+              {bookSearchHits.map((gItem, gi) => (
+                <div key={`${gItem.label}-${gi}`} className="space-y-1.5">
+                  <p className="px-1 text-xs font-semibold opacity-60">{gItem.label}</p>
+                  {gItem.subitems.map((hit, hi) => (
+                    <button
+                      key={`${hit.cfi}-${hi}`}
+                      type="button"
+                      onClick={() => jumpTo(hit.cfi)}
+                      className="block w-full rounded-2xl p-3 text-left font-serif text-[14.5px] leading-snug transition-transform duration-150 active:scale-[0.98]"
+                      style={{ background: "rgba(127,127,127,.08)" }}
+                    >
+                      <span className="opacity-70">{hit.excerpt.pre}</span>
+                      <mark className="rounded bg-lemon/60 px-0.5 text-ink">{hit.excerpt.match}</mark>
+                      <span className="opacity-70">{hit.excerpt.post}</span>
+                    </button>
+                  ))}
+                </div>
+              ))}
+            </div>
+          </div>
         ) : bookmarks.length === 0 ? (
           <p className="py-6 text-center text-sm opacity-60">Tap the bookmark at the top to save a page</p>
         ) : (
@@ -1916,14 +2337,18 @@ function Reader() {
         )}
       </Sheet>
 
-      <Sheet open={panel === "type"} onClose={() => setPanel(null)} title="Text" tone={prefs.theme === "night" ? "dark" : "light"}>
+      <Sheet open={panel === "type"} onClose={() => setPanel(null)} title="Reading comfort" tone={prefs.theme === "night" ? "dark" : "light"}>
         <div className="space-y-5">
-          <div className="grid grid-cols-3 gap-2">
+          {/* Paper themes */}
+          <div className="grid grid-cols-4 gap-2">
             {(Object.keys(THEMES) as Prefs["theme"][]).map((t) => (
               <button
                 key={t}
-                onClick={() => setPrefs({ theme: t })}
-                className="rounded-2xl py-3 text-sm font-medium"
+                onClick={() => {
+                  haptic("tick");
+                  setPrefs({ theme: t });
+                }}
+                className="rounded-2xl py-3 text-xs font-medium transition-transform duration-150 active:scale-95 sm:text-sm"
                 style={{
                   background: THEMES[t].bg,
                   color: THEMES[t].fg,
@@ -1935,23 +2360,33 @@ function Reader() {
               </button>
             ))}
           </div>
+
+          {/* Font size */}
           <div className="flex items-center gap-3">
             <button
-              onClick={() => setPrefs({ size: Math.max(70, prefs.size - 10) })}
-              className="h-11 flex-1 rounded-2xl text-sm"
+              onClick={() => {
+                haptic("tick");
+                setPrefs({ size: Math.max(70, prefs.size - 10) });
+              }}
+              className="h-11 flex-1 rounded-2xl text-sm transition-transform duration-150 active:scale-95"
               style={{ background: "rgba(127,127,127,.12)" }}
             >
               A−
             </button>
             <span className="w-14 text-center text-sm tabular-nums">{prefs.size}%</span>
             <button
-              onClick={() => setPrefs({ size: Math.min(180, prefs.size + 10) })}
-              className="h-11 flex-1 rounded-2xl text-lg"
+              onClick={() => {
+                haptic("tick");
+                setPrefs({ size: Math.min(180, prefs.size + 10) });
+              }}
+              className="h-11 flex-1 rounded-2xl text-lg transition-transform duration-150 active:scale-95"
               style={{ background: "rgba(127,127,127,.12)" }}
             >
               A+
             </button>
           </div>
+
+          {/* Font family */}
           <div className="grid grid-cols-3 gap-2 text-sm">
             {(
               [
@@ -1962,8 +2397,11 @@ function Reader() {
             ).map(([f, label]) => (
               <button
                 key={f}
-                onClick={() => setPrefs({ font: f })}
-                className="rounded-2xl py-3"
+                onClick={() => {
+                  haptic("tick");
+                  setPrefs({ font: f });
+                }}
+                className="rounded-2xl py-3 transition-transform duration-150 active:scale-95"
                 style={{
                   fontFamily:
                     f === "sans"
@@ -1979,6 +2417,118 @@ function Reader() {
               </button>
             ))}
           </div>
+
+          {/* Line spacing + warm paper texture */}
+          <div className="space-y-2">
+            <p className="text-xs font-medium opacity-60">Line spacing & feel</p>
+            <div className="grid grid-cols-3 gap-2 text-xs font-medium">
+              {(
+                [
+                  ["snug", "Snug"],
+                  ["normal", "Book"],
+                  ["airy", "Airy"],
+                ] as ReadonlyArray<readonly [LineSpacing, string]>
+              ).map(([sp, label]) => {
+                const selected = (prefs.spacing ?? "normal") === sp;
+                return (
+                  <button
+                    key={sp}
+                    type="button"
+                    onClick={() => {
+                      haptic("tick");
+                      setPrefs({ spacing: sp });
+                    }}
+                    className="rounded-2xl py-2.5 transition-transform duration-150 active:scale-95"
+                    style={{
+                      background: "rgba(127,127,127,.12)",
+                      boxShadow: optionOutlineShadow(selected),
+                    }}
+                  >
+                    {label}
+                  </button>
+                );
+              })}
+            </div>
+            <div className="grid grid-cols-2 gap-2 text-xs font-medium">
+              <button
+                type="button"
+                aria-pressed={!!prefs.paperGrain}
+                onClick={() => {
+                  haptic("tick");
+                  setPrefs({ paperGrain: !prefs.paperGrain });
+                }}
+                className="flex items-center justify-center gap-1.5 rounded-2xl py-2.5 transition-transform duration-150 active:scale-95"
+                style={{
+                  background: "rgba(127,127,127,.12)",
+                  boxShadow: optionOutlineShadow(!!prefs.paperGrain),
+                }}
+              >
+                <SparklesIcon className="size-3.5" /> Paper grain
+              </button>
+              <button
+                type="button"
+                aria-pressed={ambience.pageSound}
+                onClick={() => {
+                  haptic("tick");
+                  const next = !ambience.pageSound;
+                  updateAmbience({ pageSound: next });
+                  if (next) audioRef.current?.playPageWhisper();
+                }}
+                className="flex items-center justify-center gap-1.5 rounded-2xl py-2.5 transition-transform duration-150 active:scale-95"
+                style={{
+                  background: "rgba(127,127,127,.12)",
+                  boxShadow: optionOutlineShadow(ambience.pageSound),
+                }}
+              >
+                <Volume2Icon className="size-3.5" /> Page whisper
+              </button>
+            </div>
+          </div>
+
+          {/* 100% offline procedural cozy reading ambience */}
+          <div className="space-y-2.5">
+            <div className="flex items-center justify-between">
+              <p className="flex items-center gap-1.5 text-xs font-medium opacity-60">
+                <HeadphonesIcon className="size-3.5" /> Cozy ambience
+              </p>
+              {ambience.mode !== "off" && (
+                <span className="text-[11px] opacity-60 tabular-nums">{Math.round(ambience.volume * 100)}%</span>
+              )}
+            </div>
+            <div className="grid grid-cols-4 gap-2 text-xs font-medium">
+              {AMBIENCE_OPTIONS.map((opt) => (
+                <button
+                  key={opt.id}
+                  type="button"
+                  aria-pressed={ambience.mode === opt.id}
+                  onClick={() => {
+                    haptic("tick");
+                    updateAmbience({ mode: opt.id as AmbienceMode });
+                  }}
+                  className="flex flex-col items-center gap-1 rounded-2xl py-2.5 transition-transform duration-150 active:scale-95"
+                  style={{
+                    background: "rgba(127,127,127,.12)",
+                    boxShadow: optionOutlineShadow(ambience.mode === opt.id),
+                  }}
+                >
+                  <span className="text-base leading-none">{opt.emoji}</span>
+                  <span>{opt.label}</span>
+                </button>
+              ))}
+            </div>
+            {ambience.mode !== "off" && (
+              <input
+                type="range"
+                min={0.05}
+                max={1}
+                step={0.05}
+                value={ambience.volume}
+                onChange={(e) => updateAmbience({ volume: parseFloat(e.target.value) })}
+                aria-label="Ambience volume"
+                className="w-full accent-lemon-deep"
+              />
+            )}
+          </div>
         </div>
       </Sheet>
 
@@ -1989,10 +2539,17 @@ function Reader() {
         tone={prefs.theme === "night" ? "dark" : "light"}
       >
         {partnerHere && (
-          <div className="space-y-2">
+          <div className="space-y-3">
+            <QuickReactStrip
+              label={`Toss a live spark to ${partner.name}`}
+              onReact={(emoji) => {
+                tossReaction(emoji);
+                setPanel(null);
+              }}
+            />
             <button
               onClick={() => partnerPos && jumpTo(partnerPos.cfi)}
-              className="w-full rounded-2xl bg-lemon px-4 py-3.5 text-left font-semibold text-on-lemon"
+              className="w-full rounded-2xl bg-lemon px-4 py-3.5 text-left font-semibold text-on-lemon transition-transform duration-150 active:scale-[0.98]"
             >
               Go to {partner.name}’s page
             </button>
@@ -2003,7 +2560,7 @@ function Reader() {
                 setPanel(null);
                 if (!following && partnerPos) viewRef.current?.goTo(partnerPos.cfi);
               }}
-              className="w-full rounded-2xl px-4 py-3.5 text-left font-semibold disabled:opacity-50"
+              className="w-full rounded-2xl px-4 py-3.5 text-left font-semibold transition-transform duration-150 active:scale-[0.98] disabled:opacity-50"
               style={{ background: "rgba(127,127,127,.12)" }}
             >
               {following
@@ -2020,7 +2577,7 @@ function Reader() {
   );
 }
 
-function ChromeButton({
+const ChromeButton = memo(function ChromeButton({
   icon: Icon,
   label,
   onClick,
@@ -2041,17 +2598,19 @@ function ChromeButton({
       <span className="max-w-full truncate px-1 leading-none">{label}</span>
     </button>
   );
-}
+});
 
-function ProgressTrack({
+const ProgressTrack = memo(function ProgressTrack({
   me,
   partner,
+  markers,
   onSeek,
   onPartner,
   muted,
 }: {
   me: { color: string; fraction: number };
   partner: { color: string; fraction: number; name: string } | null;
+  markers: readonly TrackMarker[];
   onSeek: (f: number) => void;
   onPartner: () => void;
   muted: string;
@@ -2063,11 +2622,25 @@ function ProgressTrack({
       <div className="relative h-9">
         <div className="absolute inset-x-0 top-1/2 h-1.5 -translate-y-1/2 rounded-full" style={{ background: "rgba(127,127,127,.2)" }}>
           <div className="h-full rounded-full" style={{ width: pct(value), background: me.color }} />
+          {/* Treasure-map dots: unlocked notes in color, spoiler-locked partner notes as faint golden sparks */}
+          {markers.map((m) => (
+            <span
+              key={m.key}
+              aria-hidden
+              className={`pointer-events-none absolute top-1/2 -translate-x-1/2 -translate-y-1/2 rounded-full ${
+                m.locked ? "size-1.5 opacity-60 ring-1 ring-white/60" : "size-2"
+              }`}
+              style={{
+                left: `clamp(4px, ${pct(m.fraction)}, calc(100% - 4px))`,
+                background: m.color,
+              }}
+            />
+          ))}
         </div>
         {partner && (
           <button
             onClick={onPartner}
-            className="absolute top-1/2 z-10 -translate-x-1/2 -translate-y-[calc(50%+16px)]"
+            className="absolute top-1/2 z-10 -translate-x-1/2 -translate-y-[calc(50%+16px)] transition-transform duration-150 active:scale-90"
             style={{ left: `clamp(12px, ${pct(partner.fraction)}, calc(100% - 12px))` }}
             aria-label={`Jump to ${partner.name}`}
           >
@@ -2093,7 +2666,7 @@ function ProgressTrack({
           aria-label="Position in book"
         />
         <div
-          className="pointer-events-none absolute top-1/2 size-4 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-white"
+          className="pointer-events-none absolute top-1/2 size-4 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-white shadow-xs"
           style={{ left: pct(value), background: me.color }}
         />
       </div>
@@ -2105,9 +2678,9 @@ function ProgressTrack({
       </div>
     </div>
   );
-}
+});
 
-function TocList({
+const TocList = memo(function TocList({
   items,
   current,
   onGo,
@@ -2135,4 +2708,4 @@ function TocList({
       ))}
     </ul>
   );
-}
+});

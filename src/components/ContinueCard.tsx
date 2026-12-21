@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { BookOpenTextIcon } from "lucide-react";
+import { cachedBookFile } from "@/lib/bookCache";
 import type { Book, Progress, Reader } from "@/lib/types";
 import { pct } from "@/lib/format";
 import { BotHead } from "./BotHead";
@@ -20,9 +21,14 @@ export function ContinueCard({
   me: Reader;
   partner: Reader | null;
 }) {
+  const prewarm = () => {
+    void cachedBookFile(book.id);
+  };
   return (
     <Link
       href={`/read?b=${book.id}`}
+      onPointerEnter={prewarm}
+      onFocus={prewarm}
       className="flex items-center gap-3.5 rounded-3xl bg-paper p-3 ring-1 ring-ink/5 transition-transform active:scale-[0.98]"
     >
       {cover ? (

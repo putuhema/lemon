@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { EraserIcon, HighlighterIcon, PenToolIcon, Trash2Icon, Undo2Icon } from "lucide-react";
 import { haptic } from "@/lib/haptics";
 import { hitTestStroke, roundPoint, simplifyPoints, strokeToSvgPath, strokeViewWidth } from "@/lib/ink";
@@ -11,7 +11,7 @@ import type { InkPoint, InkStroke } from "@/lib/types";
 export type StudioTool = "pen" | "highlighter" | "eraser" | "sticky";
 
 /** Lightweight read-only SVG renderer for doodle strokes (handles highlighter blend + smooth curves). */
-export function DoodleSvg({
+export const DoodleSvg = memo(function DoodleSvg({
   strokes,
   aspect = 0.56,
   dark = false,
@@ -23,9 +23,23 @@ export function DoodleSvg({
   className?: string;
 }) {
   const vh = Math.max(100, Math.round(1000 * aspect));
-  // Render highlighters beneath ink pen strokes, just like real paper
-  const highlighters = strokes.filter((s) => s.tool === "highlighter");
-  const pens = strokes.filter((s) => s.tool !== "highlighter");
+  // Render highlighters beneath ink pen strokes, just like real paper, and memoize path strings
+  const { highlighters, pens } = useMemo(() => {
+    const h: Array<{ id: string; d: string; color: string; w: number }> = [];
+    const p: Array<{ id: string; d: string; color: string; w: number }> = [];
+    for (let i = 0; i < strokes.length; i++) {
+      const s = strokes[i];
+      const item = {
+        id: s.id,
+        d: strokeToSvgPath(s.points, 1000, vh),
+        color: s.color,
+        w: strokeViewWidth(s),
+      };
+      if (s.tool === "highlighter") h.push(item);
+      else p.push(item);
+    }
+    return { highlighters: h, pens: p };
+  }, [strokes, vh]);
 
   return (
     <svg
@@ -34,39 +48,43 @@ export function DoodleSvg({
       aria-hidden
       className={className}
     >
-      <g style={{ mixBlendMode: dark ? "screen" : "multiply" }}>
-        {highlighters.map((s) => (
-          <path
-            key={s.id}
-            d={strokeToSvgPath(s.points, 1000, vh)}
-            fill="none"
-            stroke={s.color}
-            strokeWidth={strokeViewWidth(s)}
-            strokeLinecap="round"
-            strokeLinejoin="round"
-            opacity={dark ? 0.38 : 0.44}
-          />
-        ))}
-      </g>
-      <g>
-        {pens.map((s) => {
-          const strokeColor = dark && s.color.toLowerCase() === "#2e2a1f" ? "#EEE6D3" : s.color;
-          return (
+      {highlighters.length > 0 && (
+        <g style={{ mixBlendMode: dark ? "screen" : "multiply" }}>
+          {highlighters.map((s) => (
             <path
               key={s.id}
-              d={strokeToSvgPath(s.points, 1000, vh)}
+              d={s.d}
               fill="none"
-              stroke={strokeColor}
-              strokeWidth={strokeViewWidth(s)}
+              stroke={s.color}
+              strokeWidth={s.w}
               strokeLinecap="round"
               strokeLinejoin="round"
+              opacity={dark ? 0.38 : 0.44}
             />
-          );
-        })}
-      </g>
+          ))}
+        </g>
+      )}
+      {pens.length > 0 && (
+        <g>
+          {pens.map((s) => {
+            const strokeColor = dark && s.color.toLowerCase() === "#2e2a1f" ? "#EEE6D3" : s.color;
+            return (
+              <path
+                key={s.id}
+                d={s.d}
+                fill="none"
+                stroke={strokeColor}
+                strokeWidth={s.w}
+                strokeLinecap="round"
+                strokeLinejoin="round"
+              />
+            );
+          })}
+        </g>
+      )}
     </svg>
   );
-}
+});
 
 /**
  * Interactive freehand drawing overlay placed over a PDF page, Article, or EPUB page.
@@ -213,7 +231,11 @@ export function DoodleOverlay({
     onChange(next);
   };
 
-  const allStrokes = [...partnerStrokes, ...strokes, ...(live ? [live] : [])];
+  const committedStrokes = useMemo(
+    () => (partnerStrokes.length === 0 ? strokes : [...partnerStrokes, ...strokes]),
+    [partnerStrokes, strokes],
+  );
+  const liveStrokes = useMemo(() => (live ? [live] : null), [live]);
 
   return (
     <div
@@ -228,7 +250,10 @@ export function DoodleOverlay({
           : "pointer-events-none"
       } ${className}`}
     >
-      {allStrokes.length > 0 && <DoodleSvg strokes={allStrokes} aspect={aspect} dark={dark} />}
+      {committedStrokes.length > 0 && <DoodleSvg strokes={committedStrokes} aspect={aspect} dark={dark} />}
+      {liveStrokes && (
+        <DoodleSvg strokes={liveStrokes} aspect={aspect} dark={dark} className="pointer-events-none absolute inset-0 size-full" />
+      )}
     </div>
   );
 }

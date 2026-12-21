@@ -76,6 +76,15 @@ export type LivePosition = {
   chapter: string | null;
 };
 
+/** A live emoji reaction tossed to your partner while reading the same book. */
+export type LiveReaction = {
+  id: string;
+  bookId: string;
+  emoji: string;
+  fromId: string;
+  at: number;
+};
+
 export type Bookmark = {
   id: string;
   book_id: string;

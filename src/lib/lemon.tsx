@@ -8,7 +8,7 @@ import { glassDense } from "./glass";
 import { flushOutbox } from "./offline";
 import { haptic } from "./haptics";
 import { applyTheme, getThemePref } from "./theme";
-import type { Activity, LivePosition, Reader } from "./types";
+import type { Activity, LivePosition, LiveReaction, Reader } from "./types";
 import { NUDGES, type NudgeKind } from "./nudges";
 
 type Toast = { id: number; text: string; action?: { label: string; href: string } };
@@ -23,8 +23,12 @@ type LemonState = {
   partnerActivity: Activity | null;
   /** Partner's latest live page position (only while they're reading). */
   partnerLive: LivePosition | null;
+  /** Most recent live emoji reaction received from your partner. */
+  partnerReaction: LiveReaction | null;
   setActivity: (a: Activity) => void;
   sendPosition: (p: LivePosition) => void;
+  /** Toss a live emoji spark to your partner while reading together. */
+  sendReaction: (bookId: string, emoji: string) => void;
   /** Ping the partner. Resolves to a short message saying how it went. */
   nudge: (bookId: string | null, kind: NudgeKind) => Promise<string>;
   toast: (text: string, action?: Toast["action"]) => void;
@@ -59,6 +63,7 @@ export function LemonProvider({ children }: { children: ReactNode }) {
   const [loadedReaders, setLoadedReaders] = useState<{ userId: string; list: Reader[] } | null>(null);
   const [partnerActivity, setPartnerActivity] = useState<Activity | null>(null);
   const [partnerLive, setPartnerLive] = useState<LivePosition | null>(null);
+  const [partnerReaction, setPartnerReaction] = useState<LiveReaction | null>(null);
   const [toasts, setToasts] = useState<Toast[]>([]);
   const channelRef = useRef<RealtimeChannel | null>(null);
   const activityRef = useRef<Activity>({ bookId: null, following: false });
@@ -176,6 +181,12 @@ export function LemonProvider({ children }: { children: ReactNode }) {
         .on("broadcast", { event: "pos" }, ({ payload }) => {
           setPartnerLive(payload as LivePosition);
         })
+        .on("broadcast", { event: "react" }, ({ payload }) => {
+          const p = payload as LiveReaction;
+          if (p && typeof p.emoji === "string" && typeof p.bookId === "string") {
+            setPartnerReaction(p);
+          }
+        })
         .on("broadcast", { event: "nudge" }, ({ payload }) => {
           const p = payload as { text: string; bookId: string | null };
           toast(`${partner.name} ${p.text}`, p.bookId ? { label: "Join", href: `/read?b=${p.bookId}&join=1` } : undefined);
@@ -208,6 +219,21 @@ export function LemonProvider({ children }: { children: ReactNode }) {
   const sendPosition = useCallback((p: LivePosition) => {
     channelRef.current?.send({ type: "broadcast", event: "pos", payload: p });
   }, []);
+
+  const sendReaction = useCallback(
+    (bookId: string, emoji: string) => {
+      if (!userId) return;
+      const payload: LiveReaction = {
+        id: `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+        bookId,
+        emoji,
+        fromId: userId,
+        at: Date.now(),
+      };
+      channelRef.current?.send({ type: "broadcast", event: "react", payload });
+    },
+    [userId],
+  );
 
   const nudge = useCallback(
     async (bookId: string | null, kind: NudgeKind) => {
@@ -254,14 +280,16 @@ export function LemonProvider({ children }: { children: ReactNode }) {
       notMember,
       partnerActivity,
       partnerLive,
+      partnerReaction,
       setActivity,
       sendPosition,
+      sendReaction,
       nudge,
       toast,
       colorOf,
       nameOf,
     }),
-    [authChecked, session, readers, me, partner, notMember, partnerActivity, partnerLive, setActivity, sendPosition, nudge, toast, colorOf, nameOf],
+    [authChecked, session, readers, me, partner, notMember, partnerActivity, partnerLive, partnerReaction, setActivity, sendPosition, sendReaction, nudge, toast, colorOf, nameOf],
   );
 
   return (

@@ -8,7 +8,7 @@ import { supabase, BUCKET } from "@/lib/supabase";
 import type { Book, Progress } from "@/lib/types";
 import { indexBy, indexReaderProgress } from "@/lib/collections";
 import { uploadBook, deleteBook, takeSharedFile, type UploadPreview } from "@/lib/upload";
-import { downloadedBookIds, ensureDownloaded, forgetBookFile } from "@/lib/bookCache";
+import { cachedBookFile, downloadedBookIds, ensureDownloaded, forgetBookFile } from "@/lib/bookCache";
 import { isOffline, useOffline } from "@/lib/offline";
 import { haptic } from "@/lib/haptics";
 import { Sheet } from "@/components/Sheet";
@@ -78,12 +78,14 @@ export function BookShelf() {
     };
   }, [me, load]);
 
-  // Warm up the reader engine while you look at the shelf, so tapping a book opens it sooner
+  // Warm up the full reader engine while you look at the shelf, so tapping a book opens it sooner
   useEffect(() => {
     if (!me) return;
     const warm = () => {
       import("foliate-js/view.js").catch(() => {});
       import("foliate-js/overlayer.js").catch(() => {});
+      import("foliate-js/paginator.js").catch(() => {});
+      import("foliate-js/epub.js").catch(() => {});
     };
     if ("requestIdleCallback" in window) {
       const handle = requestIdleCallback(warm, { timeout: 3000 });
@@ -218,7 +220,12 @@ export function BookShelf() {
                 className={`group transition-opacity ${offline && !downloaded.has(b.id) ? "opacity-40" : ""}`}
                 title={offline && !downloaded.has(b.id) ? "Needs internet to open" : undefined}
               >
-                <Link href={`/read?b=${b.id}`} className="block active:scale-[0.98] transition-transform">
+                <Link
+                  href={`/read?b=${b.id}`}
+                  onPointerEnter={() => void cachedBookFile(b.id)}
+                  onFocus={() => void cachedBookFile(b.id)}
+                  className="block active:scale-[0.98] transition-transform"
+                >
                   <Cover book={b} url={b.cover_path ? covers[b.cover_path] : undefined} />
                 </Link>
                 <div className="mt-2.5 flex items-start gap-1">

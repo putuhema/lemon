@@ -114,9 +114,59 @@ select:focus-visible { outline: none; box-shadow: 0 0 0 3px rgb(224 173 0 / 0.25
 }
 .peek-right { animation: peek-right 2.6s cubic-bezier(0.2, 0.8, 0.2, 1) both; }
 .peek-left { animation: peek-left 2.6s cubic-bezier(0.2, 0.8, 0.2, 1) both; }
+
+/* Reader fun moments: live sparks, chapter banner, ribbon unfurl & finish celebration (GPU-only transform/opacity) */
+@keyframes spark-rise {
+  0% { opacity: 0; transform: translate3d(0, 12px, 0) scale(0.9); }
+  18% { opacity: 1; transform: translate3d(-4px, -28px, 0) scale(1.08); }
+  100% { opacity: 0; transform: translate3d(8px, -165px, 0) scale(0.95); }
+}
+.spark-rise { animation: spark-rise 1.45s cubic-bezier(0.23, 1, 0.32, 1) forwards; }
+
+@keyframes chapter-banner-in {
+  0% { opacity: 0; transform: translateY(-10px) scale(0.96); }
+  14%,
+  82% { opacity: 1; transform: translateY(0) scale(1); }
+  100% { opacity: 0; transform: translateY(-6px) scale(0.98); }
+}
+.chapter-banner-in { animation: chapter-banner-in 2.8s cubic-bezier(0.23, 1, 0.32, 1) both; }
+
+@keyframes ribbon-unfurl {
+  from { opacity: 0; transform: translateY(-100%); }
+  to { opacity: 1; transform: translateY(0); }
+}
+.ribbon-unfurl { animation: ribbon-unfurl 220ms cubic-bezier(0.23, 1, 0.32, 1) both; }
+
+@keyframes celebration-pop {
+  from { opacity: 0; transform: translateY(10px) scale(0.95); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+.celebration-pop { animation: celebration-pop 260ms cubic-bezier(0.23, 1, 0.32, 1) both; }
+
+@keyframes confetti-fall {
+  0% { opacity: 0; transform: translate3d(0, -16px, 0) rotate(0deg); }
+  12% { opacity: 0.95; }
+  100% { opacity: 0; transform: translate3d(18px, 85vh, 0) rotate(260deg); }
+}
+.confetti-fall { animation: confetti-fall 2.6s cubic-bezier(0.22, 1, 0.36, 1) both; }
+
+/* Subtle warm paper texture overlay for Paper / Sepia / Matcha themes */
+.reader-paper-grain {
+  background-image:
+    radial-gradient(rgba(120, 96, 52, 0.045) 1px, transparent 0),
+    radial-gradient(rgba(46, 42, 31, 0.03) 1px, transparent 0);
+  background-size: 24px 24px;
+  background-position: 0 0, 12px 12px;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .peek-right,
   .peek-left { animation: fade-in 200ms ease-out both; transform: translateX(0); }
+  .spark-rise { animation: fade-in 200ms ease-out both; }
+  .chapter-banner-in { animation: fade-in 200ms ease-out both; }
+  .ribbon-unfurl,
+  .celebration-pop { animation: fade-in 180ms ease-out both; }
+  .confetti-fall { animation: none; opacity: 0; }
 }
 
 /* ---------- Journals: pdf.js text layer (transparent, selectable text over each PDF page) ---------- */

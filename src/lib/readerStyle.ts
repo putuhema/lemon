@@ -1,6 +1,13 @@
-export type ThemeName = "paper" | "sepia" | "night";
+export type ThemeName = "paper" | "sepia" | "matcha" | "night";
 export type FontChoice = "book" | "serif" | "sans";
-export type Prefs = { theme: ThemeName; size: number; font: FontChoice };
+export type LineSpacing = "snug" | "normal" | "airy";
+export type Prefs = {
+  theme: ThemeName;
+  size: number;
+  font: FontChoice;
+  spacing?: LineSpacing;
+  paperGrain?: boolean;
+};
 
 /** Partner notes unlock once you've read up to them (with a little wiggle room for different screen sizes). */
 export const SPOILER_SLACK = 0.003;
@@ -8,7 +15,14 @@ export const SPOILER_SLACK = 0.003;
 export const THEMES: Record<ThemeName, { label: string; bg: string; fg: string; muted: string; link: string; chrome: string }> = {
   paper: { label: "Paper", bg: "#FFFDF5", fg: "#2E2A1F", muted: "#9a917e", link: "#8a6a00", chrome: "#FFFDF5" },
   sepia: { label: "Sepia", bg: "#F3E9D2", fg: "#4A3B27", muted: "#9b8a6c", link: "#7b5a14", chrome: "#F3E9D2" },
+  matcha: { label: "Matcha", bg: "#EEF3E8", fg: "#2A3324", muted: "#75836B", link: "#4E7531", chrome: "#EEF3E8" },
   night: { label: "Night", bg: "#1C1A16", fg: "#D8CFBC", muted: "#7f776a", link: "#E5C55A", chrome: "#26231c" },
+};
+
+const LINE_HEIGHTS: Record<LineSpacing, number> = {
+  snug: 1.45,
+  normal: 1.6,
+  airy: 1.85,
 };
 
 export const DEFAULT_PREFS: Prefs = { theme: "paper", size: 100, font: "book" };
@@ -86,14 +100,17 @@ const FAMILIES: Record<Exclude<FontChoice, "book">, string> = {
 let lastTheme: ThemeName | null = null;
 let lastSize = -1;
 let lastFont: FontChoice | null = null;
+let lastSpacing: LineSpacing = "normal";
 let lastCss = "";
 
 /** CSS injected into the book pages. */
 export function bookCSS(p: Prefs) {
-  if (p.theme === lastTheme && p.size === lastSize && p.font === lastFont) return lastCss;
-  const t = THEMES[p.theme];
+  const spacing: LineSpacing = p.spacing ?? "normal";
+  if (p.theme === lastTheme && p.size === lastSize && p.font === lastFont && spacing === lastSpacing) return lastCss;
+  const t = THEMES[p.theme] ?? THEMES.paper;
   const night = p.theme === "night";
   const family = p.font === "book" ? null : FAMILIES[p.font];
+  const lineHeight = LINE_HEIGHTS[spacing] ?? 1.6;
   const css = `
 @namespace epub "http://www.idpf.org/2007/ops";
 html {
@@ -108,7 +125,7 @@ ${night ? `body * { color: inherit !important; background-color: transparent !im
 img { filter: brightness(.85); }` : ""}
 a:link, a:visited { color: ${t.link} !important; }
 p, li, blockquote, dd {
-  line-height: 1.6;
+  line-height: ${lineHeight};
   -webkit-hyphens: auto;
   hyphens: auto;
   widows: 2;
@@ -124,6 +141,7 @@ aside[epub|type~="note"], aside[epub|type~="rearnote"] { display: none; }
   lastTheme = p.theme;
   lastSize = p.size;
   lastFont = p.font;
+  lastSpacing = spacing;
   lastCss = css;
   return css;
 }
