@@ -66,7 +66,7 @@ export function JournalShelf() {
   const added = useCallback(async () => {
     await load();
     haptic("success");
-    toast("Added 🍋");
+    toast("Added");
   }, [load, toast]);
 
   const addFile = useCallback(
@@ -172,7 +172,7 @@ export function JournalShelf() {
                   </button>
                 </div>
                 {bothDone ? (
-                  <p className="mt-3 text-xs font-medium text-leaf">Finished together 🎉</p>
+                  <p className="mt-3 text-xs font-medium text-leaf">Finished together</p>
                 ) : (
                   <div className="mt-3 space-y-1">
                     <Bar color={me.color} label={me.name} value={mine?.fraction} />
@@ -337,7 +337,7 @@ function AddSheet({
 function EmptyShelf({ onAdd }: { onAdd: () => void }) {
   return (
     <div className="mt-10 rounded-3xl border-2 border-dashed border-ink/10 px-6 py-12 text-center">
-      <p className="text-4xl">📄</p>
+      <FileTextIcon className="mx-auto size-9 text-muted" />
       <p className="mt-3 font-serif text-lg font-semibold">No journals yet</p>
       <p className="mt-1 text-sm text-muted">Papers and articles you read together</p>
       <button onClick={onAdd} className="mt-4 rounded-full bg-lemon px-5 py-2.5 font-semibold text-on-lemon transition-[transform,filter] duration-150 ease-out hover:brightness-[0.97] active:scale-95">

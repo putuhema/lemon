@@ -453,23 +453,23 @@ function speakFallback(word: string) {
 
 export const VOCAB_STATUS_META: Record<
   VocabStatus,
-  { label: string; emoji: string; badgeBg: string; badgeText: string }
+  { label: string; dot: string; badgeBg: string; badgeText: string }
 > = {
   learning: {
     label: "Learning",
-    emoji: "🌱",
+    dot: "#E0AD00",
     badgeBg: "rgba(245, 203, 46, 0.28)",
     badgeText: "#8C6900",
   },
   familiar: {
     label: "Familiar",
-    emoji: "🌤️",
+    dot: "#4E94D4",
     badgeBg: "rgba(124, 184, 240, 0.26)",
     badgeText: "#1E5B94",
   },
   mastered: {
     label: "Mastered",
-    emoji: "✨",
+    dot: "#3C9D63",
     badgeBg: "rgba(126, 207, 152, 0.28)",
     badgeText: "#1F6F3D",
   },

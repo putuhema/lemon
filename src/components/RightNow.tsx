@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
+import { BookOpenIcon, HeartIcon, MoonIcon } from "lucide-react";
 import { useLemon, NUDGES, type NudgeKind } from "@/lib/lemon";
 import { supabase } from "@/lib/supabase";
 import { haptic } from "@/lib/haptics";
@@ -58,10 +59,10 @@ async function lastRead(readerId: string): Promise<Last | null> {
 
 const NUDGE_KINDS = ["read", "goodnight", "miss"] as const satisfies NudgeKind[];
 /** Shorter labels, so all three fit side by side on a phone. */
-const NUDGE_SHORT: Record<(typeof NUDGE_KINDS)[number], { emoji: string; label: string }> = {
-  read: { emoji: "🍋", label: "Read with me" },
-  goodnight: { emoji: "🌙", label: "Bedtime read" },
-  miss: { emoji: "💛", label: "Thinking of you" },
+const NUDGE_SHORT: Record<(typeof NUDGE_KINDS)[number], { icon: typeof BookOpenIcon; label: string }> = {
+  read: { icon: BookOpenIcon, label: "Read with me" },
+  goodnight: { icon: MoonIcon, label: "Bedtime read" },
+  miss: { icon: HeartIcon, label: "Thinking of you" },
 };
 
 /** Your partner right now: whether they're around, what they're reading, and a way to reach them. */
@@ -176,20 +177,23 @@ export function RightNow() {
       </div>
 
       <div className="mt-3.5 grid grid-cols-3 gap-1.5">
-        {NUDGE_KINDS.map((kind) => (
-          <button
-            key={kind}
-            onClick={() => send(kind)}
-            disabled={!!sending}
-            aria-label={NUDGES[kind].label}
-            className="flex min-w-0 flex-col items-center gap-1 rounded-2xl bg-ink/5 px-1.5 py-2.5 transition-transform active:scale-95 disabled:opacity-60"
-          >
-            <span className="text-lg leading-none">{NUDGE_SHORT[kind].emoji}</span>
-            <span className="max-w-full truncate text-[11px] leading-tight font-medium">
-              {sending === kind ? "Sending…" : NUDGE_SHORT[kind].label}
-            </span>
-          </button>
-        ))}
+        {NUDGE_KINDS.map((kind) => {
+          const Icon = NUDGE_SHORT[kind].icon;
+          return (
+            <button
+              key={kind}
+              onClick={() => send(kind)}
+              disabled={!!sending}
+              aria-label={NUDGES[kind].label}
+              className="flex min-w-0 flex-col items-center gap-1 rounded-2xl bg-ink/5 px-1.5 py-2.5 transition-transform active:scale-95 disabled:opacity-60"
+            >
+              <Icon className="size-4.5 text-ink/80" />
+              <span className="max-w-full truncate text-[11px] leading-tight font-medium">
+                {sending === kind ? "Sending…" : NUDGE_SHORT[kind].label}
+              </span>
+            </button>
+          );
+        })}
       </div>
     </section>
   );

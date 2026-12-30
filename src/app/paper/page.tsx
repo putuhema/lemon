@@ -7,6 +7,10 @@ import {
   BookAIcon,
   ChevronLeftIcon,
   CopyIcon,
+  FileTextIcon,
+  FocusIcon,
+  LockIcon,
+  MessageCircleIcon,
   MessageSquareQuoteIcon,
   PenToolIcon,
   SearchIcon,
@@ -22,7 +26,7 @@ import { pct } from "@/lib/format";
 import { glass, glassDense } from "@/lib/glass";
 import { PAPERS_BUCKET } from "@/lib/papers";
 import { isDark } from "@/lib/theme";
-import { nextPaperSelection, resetPaperOverlays } from "@/lib/readerStyle";
+import { nextPaperSelection, resetPaperOverlays, type LineFocusSize } from "@/lib/readerStyle";
 import { countBy, groupBy } from "@/lib/collections";
 import {
   formatNotesAsMarkdown,
@@ -55,6 +59,7 @@ import { extractLookupWord, isLookupCandidate } from "@/lib/dictionary";
 import { BotHead } from "@/components/BotHead";
 import { ConfirmButton } from "@/components/ConfirmButton";
 import { DictionarySheet, type DictionaryTarget } from "@/components/DictionarySheet";
+import { LineFocusOverlay } from "@/components/LineFocusOverlay";
 import { DoodleSvg, type StudioTool } from "@/components/DoodleCanvas";
 import { InkToolbar } from "@/components/InkToolbar";
 import { LemonMark } from "@/components/LemonMark";
@@ -127,9 +132,10 @@ function PaperReader({ id, join, noteId }: { id: string; join: boolean; noteId: 
   const [undoStack, setUndoStack] = useState<Array<{ page: number; fraction: number; strokes: InkStroke[] }>>([]);
   const [redoStack, setRedoStack] = useState<Array<{ page: number; fraction: number; strokes: InkStroke[] }>>([]);
 
-  // Dictionary lookup state
+  // Dictionary lookup & line focus state
   const [dictMode, setDictMode] = useState(false);
   const [dictTarget, setDictTarget] = useState<DictionaryTarget | null>(null);
+  const [lineFocus, setLineFocus] = useState<LineFocusSize>("off");
 
   // Sticky editor modal
   const [editingSticky, setEditingSticky] = useState<StickyNote | null>(null);
@@ -167,6 +173,7 @@ function PaperReader({ id, join, noteId }: { id: string; join: boolean; noteId: 
       setStudioActive(false);
       setDictMode(false);
       setDictTarget(null);
+      setLineFocus("off");
       setEditingSticky(null);
       setDraftStickyPos(null);
     },
@@ -226,7 +233,7 @@ function PaperReader({ id, join, noteId }: { id: string; join: boolean; noteId: 
         setInitial(start);
         setPlace(start);
       }
-      if (join && theirs && partner) toast(`On ${partner.name}’s page 💛`);
+      if (join && theirs && partner) toast(`On ${partner.name}’s page`);
       if (body.kind === "pdf" && body.file_path) {
         const { data } = await supabase.storage.from(PAPERS_BUCKET).createSignedUrl(body.file_path, 60 * 60 * 6);
         if (cancelled) return;
@@ -263,7 +270,7 @@ function PaperReader({ id, join, noteId }: { id: string; join: boolean; noteId: 
         const note = enrichAnnotation(n as PaperNote);
         setNotes((all) => [...all.filter((x) => x.id !== note.id), note]);
         if (note.reader_id === partner.id && note.fraction <= Math.max(maxRef.current, placeRef.current.fraction) + SPOILER_SLACK) {
-          toast(`${partner.name} ${note.note ? "left a note" : "highlighted something"} ${note.emoji ?? "💛"}`);
+          toast(`${partner.name} ${note.note ? "left a note" : "highlighted something"}${note.emoji ? ` ${note.emoji}` : ""}`);
           haptic("bump");
         }
       })
@@ -349,7 +356,7 @@ function PaperReader({ id, join, noteId }: { id: string; join: boolean; noteId: 
       if (p.fraction >= FINISHED_AT && !finishedRef.current) {
         finishedRef.current = new Date().toISOString();
         haptic("success");
-        toast("Finished 🎉");
+        toast("Finished");
       }
       dirtyRef.current = true;
       if (saveTimer.current) clearTimeout(saveTimer.current);
@@ -607,7 +614,7 @@ function PaperReader({ id, join, noteId }: { id: string; join: boolean; noteId: 
     return (
       <main className="grid min-h-dvh place-items-center px-8 text-center">
         <div>
-          <p className="text-4xl">📄</p>
+          <FileTextIcon className="mx-auto size-10 text-muted" />
           <p className="mt-3 font-semibold">Couldn’t open this paper.</p>
           <Link href="/reading?tab=journals" className="mt-4 inline-block underline">Back to journals</Link>
         </div>
@@ -676,6 +683,23 @@ function PaperReader({ id, join, noteId }: { id: string; join: boolean; noteId: 
               )}
             </button>
           )}
+          <button
+            onClick={() => {
+              haptic("tick");
+              const order: LineFocusSize[] = ["off", "1", "3", "5"];
+              const next = order[(order.indexOf(lineFocus) + 1) % order.length];
+              setLineFocus(next);
+              if (next !== "off") toast(`Line focus: ${next} ${next === "1" ? "line" : "lines"}`);
+            }}
+            aria-label={lineFocus === "off" ? "Turn on line focus" : `Line focus: ${lineFocus} lines`}
+            title={lineFocus === "off" ? "Line focus ruler" : `Line focus: ${lineFocus} lines (click to cycle)`}
+            aria-pressed={lineFocus !== "off"}
+            className={`grid size-9 shrink-0 place-items-center rounded-full transition-[background-color,transform] duration-150 active:scale-90 ${
+              lineFocus !== "off" ? "bg-lemon text-on-lemon" : "active:bg-ink/5"
+            }`}
+          >
+            <FocusIcon className="size-4.5" />
+          </button>
           <button
             onClick={() => {
               haptic("tap");
@@ -793,6 +817,17 @@ function PaperReader({ id, join, noteId }: { id: string; join: boolean; noteId: 
                 ? "Draw freely to doodle-highlight"
                 : undefined
           }
+        />
+      )}
+
+      {/* Line focus reading ruler */}
+      {status === "ready" && !studioActive && (
+        <LineFocusOverlay
+          size={lineFocus}
+          fontSizePct={Math.round(zoom * 100)}
+          spacing="normal"
+          dark={dark}
+          onClose={() => setLineFocus("off")}
         />
       )}
 
@@ -1121,7 +1156,9 @@ function PaperReader({ id, join, noteId }: { id: string; join: boolean; noteId: 
                       </div>
                     )}
                     {(replyCountByAnnId.get(n.id) ?? 0) > 0 && (
-                      <p className="mt-1 text-xs tabular-nums text-muted">💬 {replyCountByAnnId.get(n.id)}</p>
+                      <p className="mt-1 flex items-center gap-1 text-xs tabular-nums text-muted">
+                        <MessageCircleIcon className="size-3.5" /> {replyCountByAnnId.get(n.id)}
+                      </p>
                     )}
                   </button>
                   {n.reader_id === me.id && (
@@ -1144,7 +1181,9 @@ function PaperReader({ id, join, noteId }: { id: string; join: boolean; noteId: 
             })}
         </div>
         {lockedCount > 0 && partner && (
-          <p className="mt-4 rounded-2xl bg-lemon/20 p-3 text-center text-sm">🔒 {lockedCount} more from {partner.name} ahead</p>
+          <p className="mt-4 flex items-center justify-center gap-1.5 rounded-2xl bg-lemon/20 p-3 text-center text-sm">
+            <LockIcon className="size-3.5 shrink-0" /> {lockedCount} more from {partner.name} ahead
+          </p>
         )}
       </Sheet>
     </main>

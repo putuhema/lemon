@@ -5,8 +5,10 @@ import type { PDFDocumentLoadingTask, PDFDocumentProxy, RenderTask } from "pdfjs
 import { loadPdfjs } from "@/lib/papers";
 import { groupBy } from "@/lib/collections";
 import { extractWordAtPoint } from "@/lib/dictionary";
+import { haptic } from "@/lib/haptics";
 import { squigglyPath } from "@/lib/ink";
 import { resolveHighlightColor, resolveHighlightStyle } from "@/lib/notetaking";
+import { resolvePageSwipe } from "@/lib/swipe";
 import type { InkStroke, PageDoodle, PaperNote, Rect, StickyNote } from "@/lib/types";
 import { DoodleOverlay, type StudioTool } from "@/components/DoodleCanvas";
 import { StickyNoteLayer } from "@/components/StickyNoteLayer";
@@ -110,10 +112,11 @@ export const PdfViewer = forwardRef<PaperViewerHandle, Props>(function PdfViewer
   const [width, setWidth] = useState(0);
   const [error, setError] = useState<string | null>(null);
 
-  const cb = useRef({ onPageCount, onZoomChange, onProgress, onSelect, zoom });
+  const cb = useRef({ onPageCount, onZoomChange, onProgress, onSelect, zoom, studioActive, pages });
   useEffect(() => {
-    cb.current = { onPageCount, onZoomChange, onProgress, onSelect, zoom };
+    cb.current = { onPageCount, onZoomChange, onProgress, onSelect, zoom, studioActive, pages };
   });
+  const currentPageRef = useRef(initial.page || 1);
 
   // Open the document
   useEffect(() => {
@@ -274,6 +277,7 @@ export const PdfViewer = forwardRef<PaperViewerHandle, Props>(function PdfViewer
       const key = `${page}:${fraction.toFixed(3)}`;
       if (key === last) return;
       last = key;
+      currentPageRef.current = page;
       cb.current.onProgress({ page, fraction });
     }
     const onScroll = () => {
@@ -294,6 +298,59 @@ export const PdfViewer = forwardRef<PaperViewerHandle, Props>(function PdfViewer
     const top = el.offsetTop + y * el.offsetHeight - (y > 0 ? area.clientHeight * 0.3 : 12);
     area.scrollTo({ top: Math.max(0, top), behavior });
   }, []);
+
+  // Mobile horizontal swipe between PDF pages when not zoomed in
+  useEffect(() => {
+    const area = scrollEl;
+    if (!area) return;
+    let start: { x: number; y: number; t: number } | null = null;
+    function onStart(e: TouchEvent) {
+      if (cb.current.studioActive || cb.current.zoom > 1.02 || e.touches.length !== 1) {
+        start = null;
+        return;
+      }
+      const sel = window.getSelection();
+      if (sel && !sel.isCollapsed) {
+        start = null;
+        return;
+      }
+      const t = e.touches[0];
+      start = { x: t.clientX, y: t.clientY, t: Date.now() };
+    }
+    function onCancel() {
+      start = null;
+    }
+    function onEnd(e: TouchEvent) {
+      const s = start;
+      start = null;
+      if (!s || cb.current.studioActive || cb.current.zoom > 1.02 || e.changedTouches.length === 0) return;
+      const sel = window.getSelection();
+      if (sel && !sel.isCollapsed) return;
+      const t = e.changedTouches[0];
+      const dir = resolvePageSwipe({
+        startX: s.x,
+        startY: s.y,
+        endX: t.clientX,
+        endY: t.clientY,
+        dt: Date.now() - s.t,
+        viewportWidth: window.innerWidth,
+      });
+      if (!dir) return;
+      const target = Math.min(cb.current.pages, Math.max(1, currentPageRef.current + (dir === "next" ? 1 : -1)));
+      if (target !== currentPageRef.current) {
+        haptic("tick");
+        scrollToSpot(target, 0, "smooth");
+      }
+    }
+    area.addEventListener("touchstart", onStart, { passive: true });
+    area.addEventListener("touchcancel", onCancel, { passive: true });
+    area.addEventListener("touchend", onEnd, { passive: true });
+    return () => {
+      area.removeEventListener("touchstart", onStart);
+      area.removeEventListener("touchcancel", onCancel);
+      area.removeEventListener("touchend", onEnd);
+    };
+  }, [scrollEl, scrollToSpot]);
 
   useImperativeHandle(
     ref,

@@ -129,7 +129,7 @@ export function SeriesStackCard({
       </div>
 
       {bothDone ? (
-        <p className="mt-2 text-xs font-medium text-leaf">Series finished together 🎉</p>
+        <p className="mt-2 text-xs font-medium text-leaf">Series finished together</p>
       ) : (
         <div className="mt-2 space-y-1">
           <Bar color={me.color} label={me.name} value={myStats.fraction} />

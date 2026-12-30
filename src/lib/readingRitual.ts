@@ -147,8 +147,8 @@ export function computeRitualProgress(
       done,
       label: done
         ? today.chaptersCompleted > 1
-          ? `${today.chaptersCompleted} chapters ${period} ✨`
-          : `1 chapter ${period} ✨`
+          ? `${today.chaptersCompleted} chapters ${period}`
+          : `1 chapter ${period}`
         : `0 / 1 chapter ${period}`,
       shortLabel: done ? `${today.chaptersCompleted} ch ✓` : "0/1 ch",
     };
@@ -162,7 +162,7 @@ export function computeRitualProgress(
     fraction,
     done,
     label: done
-      ? `${minsDone}m ${period} · rhythm met ✨`
+      ? `${minsDone}m ${period} · rhythm met`
       : minsDone === 0 && clamped > 0
         ? `< 1m / ${goal.minutes}m ${period}`
         : `${minsDone}m / ${goal.minutes}m ${period}`,
@@ -347,17 +347,17 @@ export function describeComebackHook({
         tone: "partner",
         text:
           waitingCount === 1
-            ? `${partnerName} left a note just ahead of your page 🔒`
-            : `${partnerName} left ${waitingCount} notes ahead — one is right around the corner 🔒`,
+            ? `${partnerName} left a note just ahead of your page`
+            : `${partnerName} left ${waitingCount} notes ahead — one is right around the corner`,
       };
     }
     return {
       tone: "partner",
-      text: `${partnerName} left ${waitingCount} ${waitingCount === 1 ? "note" : "notes"} ahead to unlock 🔒`,
+      text: `${partnerName} left ${waitingCount} ${waitingCount === 1 ? "note" : "notes"} ahead to unlock`,
     };
   }
   if (ritualDone) {
-    return { tone: "done", text: "Today’s rhythm is met — read on whenever it feels good ✨" };
+    return { tone: "done", text: "Today’s rhythm is met — read on whenever it feels good" };
   }
   return { tone: "warm", text: formatAbsenceGreeting(gapMs, goal) };
 }

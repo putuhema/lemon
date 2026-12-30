@@ -30,7 +30,7 @@ export const MonthCalendar = memo(function MonthCalendar({ streak, me, partner }
 
   const status =
     meToday && partnerToday
-      ? "You both read today 🍋"
+      ? "You both read today"
       : meToday
         ? `You read today · waiting on ${partner.name}`
         : partnerToday

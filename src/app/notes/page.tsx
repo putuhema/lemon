@@ -359,7 +359,7 @@ function NotesHub() {
         <section className="mt-5">
           {sortedNotebook.length === 0 ? (
             <div className="rounded-3xl border border-dashed border-ink/12 px-6 py-12 text-center">
-              <p className="text-3xl">📓</p>
+              <BookOpenIcon className="mx-auto size-7 text-muted" />
               <p className="mt-2 font-serif text-lg font-semibold">Your shared notebook</p>
               <p className="mt-1 text-sm text-muted">
                 Capture book reflections, checklists, and freehand sketches in one calm place.
@@ -516,7 +516,7 @@ function NotesHub() {
 
           {sortedStickies.length === 0 ? (
             <div className="rounded-3xl border border-dashed border-ink/12 px-6 py-12 text-center">
-              <p className="text-3xl">🗒️</p>
+              <StickyNoteIcon className="mx-auto size-7 text-muted" />
               <p className="mt-2 font-serif text-lg font-semibold">Your sticky wall</p>
               <p className="mt-1 text-sm text-muted">
                 Stick quick notes here, or drop sticky notes right onto pages while reading books & papers.
@@ -621,7 +621,7 @@ function NotesHub() {
 
           {filteredHighlights.length === 0 ? (
             <div className="rounded-3xl border border-dashed border-ink/12 px-6 py-12 text-center">
-              <p className="text-3xl">✨</p>
+              <QuoteIcon className="mx-auto size-7 text-muted" />
               <p className="mt-2 font-serif text-lg font-semibold">No highlights match yet</p>
               <p className="mt-1 text-sm text-muted">
                 Select passages in any book, PDF, or saved article to collect them here.
@@ -733,11 +733,12 @@ function NotesHub() {
                       haptic("tick");
                       setVocabStatusFilter(st);
                     }}
-                    className={`rounded-full px-3 py-1 text-xs font-semibold transition-colors ${
+                    className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-semibold transition-colors ${
                       active ? "bg-lemon text-on-lemon" : "bg-ink/5 text-muted hover:text-ink"
                     }`}
                   >
-                    {meta ? `${meta.emoji} ${meta.label}` : "All"}
+                    {meta && <span className="size-1.5 rounded-full" style={{ background: meta.dot }} />}
+                    {meta ? meta.label : "All"}
                   </button>
                 );
               })}
@@ -759,7 +760,7 @@ function NotesHub() {
 
           {filteredVocab.length === 0 ? (
             <div className="rounded-3xl border border-dashed border-ink/12 px-6 py-12 text-center">
-              <p className="text-3xl">🌱</p>
+              <BookAIcon className="mx-auto size-7 text-muted" />
               <p className="mt-2 font-serif text-lg font-semibold">Your wordbook is empty</p>
               <p className="mt-1 text-sm text-muted">
                 Tap or highlight any word while reading to look up its meaning and stash it here.
@@ -827,24 +828,26 @@ function NotesHub() {
                               const updated = await updateVocabWord(w.id, { status: next });
                               setVocabWords((all) => all.map((x) => (x.id === updated.id ? updated : x)));
                             }}
-                            className="rounded-full px-2.5 py-1 text-[11px] font-semibold transition-transform active:scale-95"
+                            className="inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[11px] font-semibold transition-transform active:scale-95"
                             style={{
                               background: meta.badgeBg,
                               color: dark ? "#f5e9c8" : meta.badgeText,
                             }}
                             title="Tap to cycle mastery"
                           >
-                            {meta.emoji} {meta.label}
+                            <span className="size-1.5 rounded-full" style={{ background: meta.dot }} />
+                            {meta.label}
                           </button>
                         ) : (
                           <span
-                            className="rounded-full px-2.5 py-1 text-[11px] font-semibold"
+                            className="inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[11px] font-semibold"
                             style={{
                               background: meta.badgeBg,
                               color: dark ? "#f5e9c8" : meta.badgeText,
                             }}
                           >
-                            {meta.emoji} {meta.label}
+                            <span className="size-1.5 rounded-full" style={{ background: meta.dot }} />
+                            {meta.label}
                           </span>
                         )}
                       </div>
@@ -1257,7 +1260,7 @@ function NotebookEditorBody({
             <optgroup label="Books">
               {books.map((b) => (
                 <option key={b.id} value={`book:${b.id}`}>
-                  📖 {b.title}
+                  {b.title}
                 </option>
               ))}
             </optgroup>
@@ -1266,7 +1269,7 @@ function NotebookEditorBody({
             <optgroup label="Journals & articles">
               {papers.map((p) => (
                 <option key={p.id} value={`paper:${p.id}`}>
-                  📄 {p.title}
+                  {p.title}
                 </option>
               ))}
             </optgroup>

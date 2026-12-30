@@ -288,7 +288,7 @@ export function ComebackCard() {
             }`}
           >
             {hook.tone === "partner" && <LockIcon className="size-3 shrink-0 text-lemon-deep" />}
-            <span className="truncate">{hook.text.replace(/\s*🔒$/, "")}</span>
+            <span className="truncate">{hook.text}</span>
           </p>
 
           <button

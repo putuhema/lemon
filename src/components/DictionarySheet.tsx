@@ -202,7 +202,7 @@ function DictionaryWordView({
       });
       setStashed(saved);
       onStashed?.(saved);
-      onToast?.(`Stashed “${saved.word}” to learn 🌱`);
+      onToast?.(`Stashed “${saved.word}” to learn`);
     } finally {
       setSaving(false);
     }
@@ -299,14 +299,15 @@ function DictionaryWordView({
             <button
               type="button"
               onClick={handleCycleStatus}
-              className="rounded-full px-2.5 py-0.5 text-[11px] font-semibold transition-transform active:scale-95"
+              className="inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-[11px] font-semibold transition-transform active:scale-95"
               style={{
                 background: VOCAB_STATUS_META[stashed.status].badgeBg,
                 color: dark ? "#f5e9c8" : VOCAB_STATUS_META[stashed.status].badgeText,
               }}
               title="Tap to update mastery"
             >
-              {VOCAB_STATUS_META[stashed.status].emoji} {VOCAB_STATUS_META[stashed.status].label}
+              <span className="size-1.5 rounded-full" style={{ background: VOCAB_STATUS_META[stashed.status].dot }} />
+              {VOCAB_STATUS_META[stashed.status].label}
             </button>
           </div>
           <div className="flex items-center gap-1.5">

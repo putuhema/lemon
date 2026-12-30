@@ -117,7 +117,7 @@ function Margins() {
                 </p>
                 <div className="lm-note" aria-hidden={!s.note}>
                   <AnAvatar size={32} />
-                  <span className="lm-note__text"><b>An</b> This line, every time 💛</span>
+                  <span className="lm-note__text"><b>An</b> This line, every time</span>
                 </div>
                 <p className="lm-page__p lm-page__p--indent">
                   However little known the feelings or views of such a man may be on his first entering a neighbourhood, this truth is so well fixed in the minds of the surrounding families
@@ -213,10 +213,10 @@ function Ahead() {
 }
 
 const NUDGES = [
-  { emoji: '🍋', label: 'Read with me?' },
-  { emoji: '💛', label: 'Thinking of you' },
-  { emoji: '🌙', label: 'Goodnight read?' },
-  { emoji: '🌙', label: 'Goodnight' },
+  { label: 'Read with me?' },
+  { label: 'Thinking of you' },
+  { label: 'Goodnight read?' },
+  { label: 'Goodnight' },
 ]
 
 const NUDGE_BEATS: [number, Partial<{ press: boolean; sent: boolean }>][] = [
@@ -238,7 +238,6 @@ function NudgeTile() {
                 const focal = i === 1
                 return (
                   <div key={n.label} className="lm-nudge" data-pressed={(focal && s.press) || undefined} data-sent={(focal && s.sent) || undefined}>
-                    <span className="lm-nudge__emoji">{n.emoji}</span>
                     <span className="lm-nudge__label">{n.label}</span>
                     {focal && (
                       <span className="lm-nudge__sent" aria-hidden={!s.sent}>

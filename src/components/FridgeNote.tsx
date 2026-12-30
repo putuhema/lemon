@@ -39,7 +39,7 @@ export function FridgeNote() {
         const n = e.new as Note;
         setNote(n);
         if (n.reader_id !== me.id && partner) {
-          toast(`${partner.name} left a note on the fridge 💛`);
+          toast(`${partner.name} left a note on the fridge`);
           haptic("bump");
         }
       })

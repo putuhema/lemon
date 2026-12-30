@@ -53,7 +53,7 @@ export async function POST(req: Request) {
 
   ensureVapid();
   const payload = JSON.stringify({
-    title: `${me.name} 🍋`,
+    title: me.name,
     body: nudge.body(title),
     url: bookId ? `/read?b=${bookId}&join=1` : "/",
     tag: `lemon-${kind}`,

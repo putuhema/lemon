@@ -11,6 +11,7 @@ import { cachedBookFile, loadBookFile } from "@/lib/bookCache";
 import { addDays, computeStreak, localDay, logPages, PAGES_PER_DAY } from "@/lib/streak";
 import { saveProgress, isOffline, useOffline } from "@/lib/offline";
 import { haptic, sinceLastHaptic } from "@/lib/haptics";
+import { resolvePageSwipe } from "@/lib/swipe";
 import { isDark } from "@/lib/theme";
 import { countBy, groupBy } from "@/lib/collections";
 import { PeekBot, type Peek } from "@/components/PeekBot";
@@ -20,13 +21,17 @@ import {
   applyReaderChromeBg,
   bookCSS,
   DEFAULT_PREFS,
+  LINE_FOCUS_OPTIONS,
   optionOutlineShadow,
+  PAGE_TRANSITIONS,
   resolveInitialPrefs,
   SPOILER_SLACK,
   THEMES,
   visibleAnnotations,
   visibleAnnotationsKey,
+  type LineFocusSize,
   type LineSpacing,
+  type PageTransition,
   type Prefs,
 } from "@/lib/readerStyle";
 import {
@@ -133,6 +138,8 @@ import {
   HeadphonesIcon,
   ListIcon,
   LocateFixedIcon,
+  LockIcon,
+  MessageCircleIcon,
   MessageSquareQuoteIcon,
   PenToolIcon,
   SearchIcon,
@@ -143,6 +150,8 @@ import {
 } from "lucide-react";
 import { extractContextFromRange, extractLookupWord, extractWordAtPoint, isLookupCandidate } from "@/lib/dictionary";
 import { DictionarySheet, type DictionaryTarget } from "@/components/DictionarySheet";
+import { LineFocusOverlay } from "@/components/LineFocusOverlay";
+import { playPageTransition } from "@/components/PageTransition";
 import { LemonMark } from "@/components/LemonMark";
 import { AnnotationThread, HighlightActionBar, NoteComposer } from "@/components/Notes";
 
@@ -297,6 +306,11 @@ function Reader() {
   const [hlColor, setHlColor] = useState<string>(HIGHLIGHT_SWATCHES[0].hex);
   const [hlStyle, setHlStyle] = useState<HighlightStyle>("highlight");
   const [studioActive, setStudioActive] = useState(false);
+  const studioActiveRef = useRef(false);
+  useEffect(() => {
+    studioActiveRef.current = studioActive;
+  }, [studioActive]);
+  const lastSwipeAtRef = useRef(0);
   const [dictMode, setDictMode] = useState(false);
   const [dictTarget, setDictTarget] = useState<DictionaryTarget | null>(null);
   const dictModeRef = useRef(false);
@@ -585,11 +599,11 @@ function Reader() {
           mood: "happy",
           side: "left",
           label: meRef.current.name,
-          bubble: s.partnerToday ? `Day ${s.current} 🍋` : "Today’s 🍋 ✓",
+          bubble: s.partnerToday ? `Day ${s.current}` : "Today’s pages ✓",
         });
         toastRef.current(
           s.partnerToday
-            ? `The tree grew 🍋 Day ${s.current}`
+            ? `The tree grew · Day ${s.current}`
             : "Today’s pages ✓",
         );
       }
@@ -759,7 +773,11 @@ function Reader() {
         r.setAttribute("gap", "7%");
         r.setAttribute("max-inline-size", "680px");
         r.setAttribute("max-column-count", "2");
-        r.setAttribute("animated", "");
+        if ((prefsRef.current.transition ?? "slide") === "slide") {
+          r.setAttribute("animated", "");
+        } else {
+          r.removeAttribute("animated");
+        }
         r.setStyles?.(bookCSS(prefsRef.current));
 
         view.addEventListener("relocate", (e: CustomEvent) => {
@@ -783,6 +801,10 @@ function Reader() {
           lastActivityAtRef.current = now;
           if (last !== null && fraction !== last) {
             setShowRecap(false);
+            const transitionMode: PageTransition = prefsRef.current.transition ?? "slide";
+            if (transitionMode === "fade") {
+              playPageTransition(hostRef.current, transitionMode);
+            }
           }
           if (isStep) {
             if (lastTurnAtRef.current !== null) {
@@ -839,7 +861,7 @@ function Reader() {
                 mood: "love",
                 side: "right",
                 label: partnerRef.current.name,
-                bubble: "Caught up! 💛",
+                bubble: "Caught up!",
               });
               showBanner("Reading together", `You caught up with ${partnerRef.current.name}!`);
             } else if (chapter && prevChapterRef.current && chapter !== prevChapterRef.current) {
@@ -884,7 +906,89 @@ function Reader() {
               }
             }, 250);
           });
+          let swipeStart: { x: number; y: number; t: number; cfi: string | null } | null = null;
+          let swipeFallbackTimer: ReturnType<typeof setTimeout> | null = null;
+          doc.addEventListener(
+            "touchstart",
+            (ev: TouchEvent) => {
+              if (swipeFallbackTimer) {
+                clearTimeout(swipeFallbackTimer);
+                swipeFallbackTimer = null;
+              }
+              if (studioActiveRef.current || ev.touches.length !== 1) {
+                swipeStart = null;
+                return;
+              }
+              const sel = doc.getSelection();
+              if (sel && !sel.isCollapsed) {
+                swipeStart = null;
+                return;
+              }
+              const t = ev.touches[0];
+              const frame = doc.defaultView?.frameElement as HTMLElement | null;
+              const rect = frame?.getBoundingClientRect();
+              swipeStart = {
+                x: (rect?.left ?? 0) + t.clientX,
+                y: (rect?.top ?? 0) + t.clientY,
+                t: Date.now(),
+                cfi: locRef.current?.cfi ?? null,
+              };
+            },
+            { passive: true },
+          );
+          doc.addEventListener(
+            "touchcancel",
+            () => {
+              swipeStart = null;
+            },
+            { passive: true },
+          );
+          doc.addEventListener(
+            "touchend",
+            (ev: TouchEvent) => {
+              const start = swipeStart;
+              swipeStart = null;
+              if (!start || studioActiveRef.current || ev.changedTouches.length === 0) return;
+              const sel = doc.getSelection();
+              if (sel && !sel.isCollapsed) return;
+              const t = ev.changedTouches[0];
+              const frame = doc.defaultView?.frameElement as HTMLElement | null;
+              const rect = frame?.getBoundingClientRect();
+              const endX = (rect?.left ?? 0) + t.clientX;
+              const endY = (rect?.top ?? 0) + t.clientY;
+              const dir = resolvePageSwipe({
+                startX: start.x,
+                startY: start.y,
+                endX,
+                endY,
+                dt: Date.now() - start.t,
+                viewportWidth: window.innerWidth,
+              });
+              if (!dir) return;
+              lastSwipeAtRef.current = Date.now();
+              const turn = () => {
+                haptic("tick");
+                if (dir === "next") view.goRight();
+                else view.goLeft();
+              };
+              if ((prefsRef.current.transition ?? "slide") !== "slide") {
+                turn();
+              } else {
+                // In slide mode, foliate's built-in snap may already turn the page.
+                // If it snapped back (or skipped snap on mobile viewport scale quirks), complete the turn.
+                const beforeCfi = start.cfi;
+                swipeFallbackTimer = setTimeout(() => {
+                  swipeFallbackTimer = null;
+                  if ((locRef.current?.cfi ?? null) === beforeCfi) {
+                    turn();
+                  }
+                }, 90);
+              }
+            },
+            { passive: true },
+          );
           doc.addEventListener("click", (ev: MouseEvent) => {
+            if (Date.now() - lastSwipeAtRef.current < 400) return;
             const sel = doc.getSelection();
             if (sel && !sel.isCollapsed) return;
             if ((ev.target as Element)?.closest?.("a[href]")) return;
@@ -974,7 +1078,7 @@ function Reader() {
         setStatus("ready");
         if (!localStorage.getItem("lemon-tip-reader")) setShowTip(true);
         else if (returningAfterPause) setShowRecap(true);
-        if (joinOnOpen) toast(`On ${partner.name}’s page 💛`);
+        if (joinOnOpen) toast(`On ${partner.name}’s page`);
       } catch (err) {
         if (cancelled) return;
         console.error(err);
@@ -1025,6 +1129,11 @@ function Reader() {
     const view = viewRef.current;
     if (status !== "ready" || !view) return;
     view.renderer.setStyles?.(bookCSS(prefs));
+    if ((prefs.transition ?? "slide") === "slide") {
+      view.renderer.setAttribute("animated", "");
+    } else {
+      view.renderer.removeAttribute("animated");
+    }
     const night = prefs.theme === "night";
     view.style.setProperty("--overlayer-highlight-opacity", night ? "0.32" : "0.42");
     view.style.setProperty("--overlayer-highlight-blend-mode", night ? "normal" : "multiply");
@@ -1048,7 +1157,7 @@ function Reader() {
       // Say hello once per session; the live pill shows the rest.
       if (status === "ready" && !greeted.current) {
         greeted.current = true;
-        toast(`${partner.name} joined 💛`);
+        toast(`${partner.name} joined`);
         haptic("bump");
       }
     }
@@ -1100,7 +1209,7 @@ function Reader() {
                 SPOILER_SLACK
           ) {
             toast(
-              `${partner.name} ${ann.note ? "left a note" : "highlighted something"} ${ann.emoji ?? "💛"}`,
+              `${partner.name} ${ann.note ? "left a note" : "highlighted something"}${ann.emoji ? ` ${ann.emoji}` : ""}`,
             );
             haptic("bump");
           }
@@ -1292,7 +1401,7 @@ function Reader() {
       partnerFrac !== undefined &&
       row.fraction > partnerFrac + SPOILER_SLACK
     ) {
-      toast(`Locked until ${partnerRef.current.name} reaches ${pct(row.fraction)} 🔒`);
+      toast(`Locked until ${partnerRef.current.name} reaches ${pct(row.fraction)}`);
     }
   }
 
@@ -1515,7 +1624,7 @@ function Reader() {
     if (!pageBookmarks.length) await toggleBookmark();
     nudge(id, "night");
     await saveNow();
-    toast("Sweet dreams 🌙");
+    toast("Sweet dreams");
   }
 
   async function toggleBookmark() {
@@ -1629,6 +1738,17 @@ function Reader() {
         </div>
       )}
 
+      {/* Line focus reading ruler */}
+      {status === "ready" && !studioActive && (
+        <LineFocusOverlay
+          size={prefs.lineFocus ?? "off"}
+          fontSizePct={prefs.size}
+          spacing={prefs.spacing ?? "normal"}
+          dark={prefs.theme === "night"}
+          onClose={() => setPrefs({ lineFocus: "off" })}
+        />
+      )}
+
       {status === "loading" && (
         // covers the book while it opens, so the first page doesn't show through
         <div className="absolute inset-0 z-10 grid place-items-center" style={{ background: theme.bg }}>
@@ -1641,7 +1761,7 @@ function Reader() {
       {status === "error" && (
         <div className="absolute inset-0 grid place-items-center px-8 text-center">
           <div>
-            <p className="text-3xl">🍋</p>
+            <LemonMark className="mx-auto size-12" />
             <p className="mt-2 font-medium">{errorMsg}</p>
             <Link href="/reading" className="mt-4 inline-block underline">Back to the shelf</Link>
           </div>
@@ -1985,7 +2105,7 @@ function Reader() {
             Not yet
           </button>
           <button onClick={sayGoodnight} className="rounded-full bg-lemon px-4 py-2.5 text-sm font-semibold text-on-lemon">
-            Goodnight 🌙
+            Goodnight
           </button>
         </div>
       )}
@@ -2205,7 +2325,7 @@ function Reader() {
             setDraftStickyPos(null);
             const partnerFrac = partnerPosRef.current?.fraction;
             if (partnerFrac !== undefined && pinnedFraction > partnerFrac + SPOILER_SLACK) {
-              toast(`Sticky locked until ${partner.name} reaches ${pct(pinnedFraction)} 🔒`);
+              toast(`Sticky locked until ${partner.name} reaches ${pct(pinnedFraction)}`);
             } else {
               toast("Sticky note pinned");
             }
@@ -2410,7 +2530,9 @@ function Reader() {
                       </div>
                     )}
                     {(replyCountByAnnId.get(a.id) ?? 0) > 0 && (
-                      <p className="mt-1 text-xs tabular-nums opacity-60">💬 {replyCountByAnnId.get(a.id)}</p>
+                      <p className="mt-1 flex items-center gap-1 text-xs tabular-nums opacity-60">
+                        <MessageCircleIcon className="size-3.5" /> {replyCountByAnnId.get(a.id)}
+                      </p>
                     )}
                   </button>
                   {a.reader_id === me.id && (
@@ -2437,7 +2559,9 @@ function Reader() {
             })}
         </div>
         {lockedCount > 0 && (
-          <p className="mt-4 rounded-2xl bg-lemon/20 p-3 text-center text-sm">🔒 {lockedCount} more from {partner.name} ahead</p>
+          <p className="mt-4 flex items-center justify-center gap-1.5 rounded-2xl bg-lemon/20 p-3 text-center text-sm">
+            <LockIcon className="size-3.5 shrink-0" /> {lockedCount} more from {partner.name} ahead
+          </p>
         )}
       </Sheet>
 
@@ -2711,6 +2835,67 @@ function Reader() {
             </div>
           </div>
 
+          {/* Page turn transition */}
+          <div className="space-y-2">
+            <p className="text-xs font-medium opacity-60">Page transition</p>
+            <div className="grid grid-cols-3 gap-2 text-xs font-medium">
+              {PAGE_TRANSITIONS.map((tr) => {
+                const selected = (prefs.transition ?? "slide") === tr.id;
+                return (
+                  <button
+                    key={tr.id}
+                    type="button"
+                    aria-pressed={selected}
+                    onClick={() => {
+                      haptic("tick");
+                      setPrefs({ transition: tr.id });
+                    }}
+                    className="rounded-2xl py-2.5 transition-transform duration-150 active:scale-95"
+                    style={{
+                      background: "rgba(127,127,127,.12)",
+                      boxShadow: optionOutlineShadow(selected),
+                    }}
+                  >
+                    {tr.label}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          {/* Line focus reading ruler */}
+          <div className="space-y-2">
+            <div className="flex items-center justify-between">
+              <p className="text-xs font-medium opacity-60">Line focus</p>
+              {(prefs.lineFocus ?? "off") !== "off" && (
+                <span className="text-[11px] opacity-55">Drag handle or ↑↓ keys</span>
+              )}
+            </div>
+            <div className="grid grid-cols-4 gap-2 text-xs font-medium">
+              {LINE_FOCUS_OPTIONS.map((opt) => {
+                const selected = (prefs.lineFocus ?? "off") === opt.id;
+                return (
+                  <button
+                    key={opt.id}
+                    type="button"
+                    aria-pressed={selected}
+                    onClick={() => {
+                      haptic("tick");
+                      setPrefs({ lineFocus: opt.id as LineFocusSize });
+                    }}
+                    className="rounded-2xl py-2.5 transition-transform duration-150 active:scale-95"
+                    style={{
+                      background: "rgba(127,127,127,.12)",
+                      boxShadow: optionOutlineShadow(selected),
+                    }}
+                  >
+                    {opt.label}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
           {/* 100% offline procedural cozy reading ambience */}
           <div className="space-y-2.5">
             <div className="flex items-center justify-between">
@@ -2731,13 +2916,12 @@ function Reader() {
                     haptic("tick");
                     updateAmbience({ mode: opt.id as AmbienceMode });
                   }}
-                  className="flex flex-col items-center gap-1 rounded-2xl py-2.5 transition-transform duration-150 active:scale-95"
+                  className="flex flex-col items-center justify-center rounded-2xl py-2.5 transition-transform duration-150 active:scale-95"
                   style={{
                     background: "rgba(127,127,127,.12)",
                     boxShadow: optionOutlineShadow(ambience.mode === opt.id),
                   }}
                 >
-                  <span className="text-base leading-none">{opt.emoji}</span>
                   <span>{opt.label}</span>
                 </button>
               ))}

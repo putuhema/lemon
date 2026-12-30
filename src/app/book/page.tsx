@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { Suspense, useEffect, useState } from "react";
 import { useSearchParams } from "next/navigation";
-import { BookOpenTextIcon, ChevronLeftIcon } from "lucide-react";
+import { BookOpenTextIcon, ChevronLeftIcon, MessageCircleIcon } from "lucide-react";
 import { useLemon } from "@/lib/lemon";
 import { supabase, BUCKET } from "@/lib/supabase";
 import type { Annotation, Book, Progress, Reply } from "@/lib/types";
@@ -168,7 +168,11 @@ function OurBook() {
                   <p className="min-w-0 flex-1 line-clamp-4 text-sm break-words [overflow-wrap:anywhere]">
                     {a.note ?? <span className="text-muted">{nameOf(a.reader_id)}</span>} {a.emoji}
                   </p>
-                  {replyCount(a.id) > 0 && <span className="shrink-0 text-xs tabular-nums text-muted">💬 {replyCount(a.id)}</span>}
+                  {replyCount(a.id) > 0 && (
+                    <span className="inline-flex shrink-0 items-center gap-1 text-xs tabular-nums text-muted">
+                      <MessageCircleIcon className="size-3.5" /> {replyCount(a.id)}
+                    </span>
+                  )}
                 </div>
               </Link>
             ))}

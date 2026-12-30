@@ -193,7 +193,7 @@ export const BookFinishedCard = memo(function BookFinishedCard({
         </div>
 
         <p className="mt-3 text-xs font-semibold tracking-wide text-lemon-deep uppercase">
-          Final page turned 🍋
+          Final page turned
         </p>
         <h2 className="mt-1 font-serif text-xl font-semibold leading-snug break-words [overflow-wrap:anywhere]">
           You finished “{book.title}”
@@ -220,7 +220,7 @@ export const BookFinishedCard = memo(function BookFinishedCard({
             onClick={() => haptic("success")}
             className="w-full rounded-full bg-lemon py-3 text-sm font-semibold text-on-lemon transition-[transform,filter] duration-150 ease-[cubic-bezier(0.23,1,0.32,1)] active:scale-[0.97]"
           >
-            Open Our Book keepsake ✨
+            Open Our Book keepsake
           </Link>
           <button
             type="button"

@@ -7,11 +7,11 @@
 
 export type AmbienceMode = "off" | "rain" | "fire" | "library";
 
-export const AMBIENCE_OPTIONS: ReadonlyArray<{ id: AmbienceMode; label: string; emoji: string }> = [
-  { id: "off", label: "Quiet", emoji: "🤫" },
-  { id: "rain", label: "Rain", emoji: "🌧️" },
-  { id: "fire", label: "Fire", emoji: "🔥" },
-  { id: "library", label: "Cozy hum", emoji: "📚" },
+export const AMBIENCE_OPTIONS: ReadonlyArray<{ id: AmbienceMode; label: string }> = [
+  { id: "off", label: "Quiet" },
+  { id: "rain", label: "Rain" },
+  { id: "fire", label: "Fire" },
+  { id: "library", label: "Cozy hum" },
 ];
 
 const PREF_KEY = "lemon-ambience-v1";

@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
-import { LayersIcon } from "lucide-react";
+import { BookOpenIcon, LayersIcon } from "lucide-react";
 import { useLemon } from "@/lib/lemon";
 import { supabase, BUCKET } from "@/lib/supabase";
 import type { Book, Progress } from "@/lib/types";
@@ -197,7 +197,7 @@ export function BookShelf() {
         if (book) {
           await load();
           haptic("success");
-          toast("Added 🍋");
+          toast("Added");
         }
       } catch (e) {
         toast((e as Error).message);
@@ -360,7 +360,7 @@ export function BookShelf() {
                   </button>
                 </div>
                 {bothDone ? (
-                  <Link href={`/book?b=${b.id}`} className="mt-2 block text-xs font-medium text-leaf">Finished together 🎉</Link>
+                  <Link href={`/book?b=${b.id}`} className="mt-2 block text-xs font-medium text-leaf">Finished together</Link>
                 ) : (
                   <div className="mt-2 space-y-1">
                     <Bar color={me.color} label={me.name} value={mine?.fraction} />
@@ -548,7 +548,7 @@ function Cover({ book, url }: { book: Book; url?: string }) {
 function EmptyShelf({ onAdd }: { onAdd: () => void }) {
   return (
     <div className="mt-10 rounded-3xl border-2 border-dashed border-ink/10 px-6 py-12 text-center">
-      <p className="text-4xl">🍋</p>
+      <BookOpenIcon className="mx-auto size-9 text-muted" />
       <p className="mt-3 font-serif text-lg font-semibold">No books yet</p>
       <button onClick={onAdd} className="mt-4 rounded-full bg-lemon px-5 py-2.5 font-semibold text-on-lemon transition-[transform,filter] duration-150 ease-out hover:brightness-[0.97] active:scale-95">
         Add a book

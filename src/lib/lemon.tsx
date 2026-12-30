@@ -262,8 +262,8 @@ export function LemonProvider({ children }: { children: ReactNode }) {
       });
       const sent: number = res?.ok ? ((await res.json()).sent ?? 0) : 0;
       const name = partnerRef.current?.name ?? "They";
-      if (sent > 0) return "Sent 💌";
-      if (partnerOnlineRef.current) return "Sent 💌";
+      if (sent > 0) return "Sent";
+      if (partnerOnlineRef.current) return "Sent";
       return res?.ok
         ? `${name}’s notifications are off`
         : "Couldn’t send";

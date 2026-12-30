@@ -45,7 +45,7 @@ export function SettingsSheet({ open, onClose }: { open: boolean; onClose: () =>
                 try {
                   await enablePush(me!.id);
                   setPushOn(true);
-                  toast("Notifications on 🔔");
+                  toast("Notifications on");
                 } catch (e) {
                   toast((e as Error).message);
                 }

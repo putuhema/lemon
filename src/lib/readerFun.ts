@@ -94,11 +94,11 @@ export function detectMilestone(
 export function milestoneInfo(m: ReadingMilestone): { title: string; subtitle: string; badge: string; mood: BotMood } {
   switch (m) {
     case 25:
-      return { title: "Quarter way in!", subtitle: "25% · Nice rhythm", badge: "25% 🍋", mood: "happy" };
+      return { title: "Quarter way in!", subtitle: "25% · Nice rhythm", badge: "25%", mood: "happy" };
     case 50:
-      return { title: "Halfway there!", subtitle: "50% · Right at the heart of it", badge: "50% 🌿", mood: "love" };
+      return { title: "Halfway there!", subtitle: "50% · Right at the heart of it", badge: "50%", mood: "love" };
     case 75:
-      return { title: "Home stretch!", subtitle: "75% · Final quarter ahead", badge: "75% ✨", mood: "happy" };
+      return { title: "Home stretch!", subtitle: "75% · Final quarter ahead", badge: "75%", mood: "happy" };
   }
 }
 

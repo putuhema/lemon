@@ -1,13 +1,50 @@
 export type ThemeName = "paper" | "sepia" | "matcha" | "night";
 export type FontChoice = "book" | "serif" | "sans";
 export type LineSpacing = "snug" | "normal" | "airy";
+export type PageTransition = "slide" | "fade" | "none";
+export type LineFocusSize = "off" | "1" | "3" | "5";
 export type Prefs = {
   theme: ThemeName;
   size: number;
   font: FontChoice;
   spacing?: LineSpacing;
   paperGrain?: boolean;
+  transition?: PageTransition;
+  lineFocus?: LineFocusSize;
 };
+
+export const PAGE_TRANSITIONS: ReadonlyArray<{ id: PageTransition; label: string }> = [
+  { id: "slide", label: "Slide" },
+  { id: "fade", label: "Fade" },
+  { id: "none", label: "Instant" },
+];
+
+export const LINE_FOCUS_OPTIONS: ReadonlyArray<{ id: LineFocusSize; label: string; lines: number }> = [
+  { id: "off", label: "Off", lines: 0 },
+  { id: "1", label: "1 line", lines: 1 },
+  { id: "3", label: "3 lines", lines: 3 },
+  { id: "5", label: "5 lines", lines: 5 },
+];
+
+/** Computes the clear reading-window height (in px) for the Line Focus ruler. */
+export function lineFocusBandHeight(
+  focus: LineFocusSize | undefined,
+  fontSizePct: number = 100,
+  spacing: LineSpacing = "normal",
+): number {
+  if (!focus || focus === "off") return 0;
+  const lines = focus === "1" ? 1 : focus === "3" ? 3 : 5;
+  const basePx = 17 * (Math.min(200, Math.max(60, fontSizePct)) / 100);
+  const linePx = basePx * (LINE_HEIGHTS[spacing] ?? 1.6);
+  // Add a touch of vertical breathing room so ascenders/descenders never clip
+  return Math.round(lines * linePx + 14);
+}
+
+/** Clamps the vertical center of the Line Focus band to stay comfortably inside the viewport. */
+export function clampFocusCenter(yRatio: number): number {
+  if (!Number.isFinite(yRatio)) return 0.42;
+  return Math.min(0.86, Math.max(0.14, yRatio));
+}
 
 /** Partner notes unlock once you've read up to them (with a little wiggle room for different screen sizes). */
 export const SPOILER_SLACK = 0.003;
@@ -31,7 +68,11 @@ export const DEFAULT_PREFS: Prefs = { theme: "paper", size: 100, font: "book" };
 export function resolveInitialPrefs(savedJson: string | null, appIsDark: boolean): Prefs {
   if (savedJson) {
     try {
-      return { ...DEFAULT_PREFS, ...JSON.parse(savedJson) };
+      const parsed = { ...DEFAULT_PREFS, ...JSON.parse(savedJson) } as Prefs & { transition?: string };
+      if (parsed.transition && !["slide", "fade", "none"].includes(parsed.transition)) {
+        parsed.transition = "slide";
+      }
+      return parsed as Prefs;
     } catch {
       /* fall through to default */
     }
