@@ -4,6 +4,7 @@ import Link from "next/link";
 import { Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import {
+  BookAIcon,
   ChevronLeftIcon,
   CopyIcon,
   MessageSquareQuoteIcon,
@@ -50,8 +51,10 @@ import type {
   StickyColor,
   StickyNote,
 } from "@/lib/types";
+import { extractLookupWord, isLookupCandidate } from "@/lib/dictionary";
 import { BotHead } from "@/components/BotHead";
 import { ConfirmButton } from "@/components/ConfirmButton";
+import { DictionarySheet, type DictionaryTarget } from "@/components/DictionarySheet";
 import { DoodleSvg, type StudioTool } from "@/components/DoodleCanvas";
 import { InkToolbar } from "@/components/InkToolbar";
 import { LemonMark } from "@/components/LemonMark";
@@ -124,6 +127,10 @@ function PaperReader({ id, join, noteId }: { id: string; join: boolean; noteId: 
   const [undoStack, setUndoStack] = useState<Array<{ page: number; fraction: number; strokes: InkStroke[] }>>([]);
   const [redoStack, setRedoStack] = useState<Array<{ page: number; fraction: number; strokes: InkStroke[] }>>([]);
 
+  // Dictionary lookup state
+  const [dictMode, setDictMode] = useState(false);
+  const [dictTarget, setDictTarget] = useState<DictionaryTarget | null>(null);
+
   // Sticky editor modal
   const [editingSticky, setEditingSticky] = useState<StickyNote | null>(null);
   const [draftStickyPos, setDraftStickyPos] = useState<{
@@ -158,6 +165,8 @@ function PaperReader({ id, join, noteId }: { id: string; join: boolean; noteId: 
       setNotesOpen(clean.notesOpen);
       setCardFor(clean.cardFor);
       setStudioActive(false);
+      setDictMode(false);
+      setDictTarget(null);
       setEditingSticky(null);
       setDraftStickyPos(null);
     },
@@ -573,6 +582,19 @@ function PaperReader({ id, join, noteId }: { id: string; join: boolean; noteId: 
     toast("Copied notes as Markdown");
   };
 
+  const onWordTap = useCallback(
+    (hit: { word: string; context: string; page?: number }) => {
+      haptic("tap");
+      setDictTarget({
+        word: hit.word,
+        context: hit.context,
+        paperId: id,
+        page: hit.page ?? placeRef.current.page,
+      });
+    },
+    [id],
+  );
+
   // ---- Render ---------------------------------------------------------------------
   if (!me) {
     return (
@@ -607,12 +629,14 @@ function PaperReader({ id, join, noteId }: { id: string; join: boolean; noteId: 
     studioTool,
     inkColor,
     inkSize,
+    dictMode,
     colorOf,
     initial,
     partner: partnerPlace,
     onProgress,
     onSelect,
     onNoteTap,
+    onWordTap,
     onStrokesChange: commitPageStrokes,
     onPlaceSticky,
     onOpenSticky,
@@ -657,6 +681,24 @@ function PaperReader({ id, join, noteId }: { id: string; join: boolean; noteId: 
               haptic("tap");
               setSelection(null);
               viewerRef.current?.clearSelection();
+              setStudioActive(false);
+              setDictMode((d) => !d);
+            }}
+            aria-label={dictMode ? "Exit tap-to-define mode" : "Tap any word for meaning"}
+            title={dictMode ? "Exit tap-to-define mode" : "Tap any word for meaning (or Option+click)"}
+            aria-pressed={dictMode}
+            className={`grid size-9 shrink-0 place-items-center rounded-full transition-[background-color,transform] duration-150 active:scale-90 ${
+              dictMode ? "bg-lemon text-on-lemon" : "active:bg-ink/5"
+            }`}
+          >
+            <BookAIcon className="size-4.5" />
+          </button>
+          <button
+            onClick={() => {
+              haptic("tap");
+              setSelection(null);
+              viewerRef.current?.clearSelection();
+              setDictMode(false);
               setStudioActive((a) => !a);
             }}
             aria-label={studioActive ? "Finish annotating" : "Doodle, highlight & sticky notes"}
@@ -754,6 +796,27 @@ function PaperReader({ id, join, noteId }: { id: string; join: boolean; noteId: 
         />
       )}
 
+      {/* Tap-to-define mode indicator */}
+      {dictMode && !dictTarget && (
+        <div
+          className={`sheet-in fixed left-1/2 z-30 flex -translate-x-1/2 items-center gap-2.5 rounded-full px-4 py-2 text-xs font-semibold ${glassDense}`}
+          style={{ bottom: "calc(env(safe-area-inset-bottom) + 14px)" }}
+        >
+          <BookAIcon className="size-3.5 text-lemon-deep" />
+          <span>Tap any word to define</span>
+          <button
+            type="button"
+            onClick={() => {
+              haptic("tick");
+              setDictMode(false);
+            }}
+            className="rounded-full bg-lemon px-2.5 py-0.5 text-[11px] font-semibold text-on-lemon active:scale-95"
+          >
+            Done
+          </button>
+        </div>
+      )}
+
       {/* Selection actions */}
       {selection && !composer && !studioActive && (
         <HighlightActionBar
@@ -765,6 +828,18 @@ function PaperReader({ id, join, noteId }: { id: string; join: boolean; noteId: 
           onHighlight={() => createNote({ color: hlColor, style: hlStyle })}
           onEmoji={(emoji) => createNote({ emoji, color: hlColor, style: hlStyle })}
           onNote={() => setComposer(true)}
+          onDefine={
+            isLookupCandidate(selection.quote)
+              ? () => {
+                  const word = extractLookupWord(selection.quote);
+                  if (!word) return;
+                  const page = selection.page ?? place.page;
+                  viewerRef.current?.clearSelection();
+                  setSelection(null);
+                  setDictTarget({ word, paperId: id, page });
+                }
+              : undefined
+          }
           onSticky={() => {
             const s = selection;
             viewerRef.current?.clearSelection();
@@ -787,6 +862,14 @@ function PaperReader({ id, join, noteId }: { id: string; join: boolean; noteId: 
           }}
         />
       )}
+
+      <DictionarySheet
+        target={dictTarget}
+        readerId={me.id}
+        tone={dark ? "dark" : "light"}
+        onClose={() => setDictTarget(null)}
+        onToast={toast}
+      />
 
       <NoteComposer
         open={composer && !!selection}

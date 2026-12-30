@@ -122,6 +122,7 @@ import { StickyNoteLayer } from "@/components/StickyNoteLayer";
 import { readerGlass, readerGlassDark } from "@/lib/glass";
 import {
   ALargeSmallIcon,
+  BookAIcon,
   BookmarkIcon,
   Trash2Icon,
   CloudOffIcon,
@@ -140,6 +141,8 @@ import {
   Volume2Icon,
   type LucideIcon,
 } from "lucide-react";
+import { extractContextFromRange, extractLookupWord, extractWordAtPoint, isLookupCandidate } from "@/lib/dictionary";
+import { DictionarySheet, type DictionaryTarget } from "@/components/DictionarySheet";
 import { LemonMark } from "@/components/LemonMark";
 import { AnnotationThread, HighlightActionBar, NoteComposer } from "@/components/Notes";
 
@@ -294,6 +297,12 @@ function Reader() {
   const [hlColor, setHlColor] = useState<string>(HIGHLIGHT_SWATCHES[0].hex);
   const [hlStyle, setHlStyle] = useState<HighlightStyle>("highlight");
   const [studioActive, setStudioActive] = useState(false);
+  const [dictMode, setDictMode] = useState(false);
+  const [dictTarget, setDictTarget] = useState<DictionaryTarget | null>(null);
+  const dictModeRef = useRef(false);
+  useEffect(() => {
+    dictModeRef.current = dictMode;
+  }, [dictMode]);
   const [studioTool, setStudioTool] = useState<StudioTool>("highlighter");
   const [inkColor, setInkColor] = useState<string>(HIGHLIGHT_SWATCHES[0].hex);
   const [inkSize, setInkSize] = useState<number>(4.5);
@@ -879,6 +888,21 @@ function Reader() {
             const sel = doc.getSelection();
             if (sel && !sel.isCollapsed) return;
             if ((ev.target as Element)?.closest?.("a[href]")) return;
+            if (dictModeRef.current || ev.altKey) {
+              const hit = extractWordAtPoint(doc, ev.clientX, ev.clientY);
+              if (hit) {
+                ev.preventDefault();
+                haptic("tap");
+                setDictTarget({
+                  word: hit.word,
+                  context: hit.context,
+                  bookId: id,
+                  cfi: locRef.current?.cfi ?? null,
+                });
+                return;
+              }
+              if (dictModeRef.current) return;
+            }
             const frame = doc.defaultView?.frameElement as HTMLElement | null;
             const x = (frame?.getBoundingClientRect().left ?? 0) + ev.clientX;
             // Haptics must play inside the tap itself (iPhone only allows it then)
@@ -1777,6 +1801,25 @@ function Reader() {
                   viewRef.current?.deselect();
                   setSelection(null);
                   setChrome(false);
+                  setStudioActive(false);
+                  setDictMode((d) => !d);
+                }}
+                className={`grid size-10 shrink-0 place-items-center rounded-full transition-[background-color,transform] duration-150 active:scale-90 ${
+                  dictMode ? "bg-lemon text-on-lemon" : ""
+                }`}
+                aria-label={dictMode ? "Exit tap-to-define mode" : "Tap any word for meaning"}
+                title={dictMode ? "Exit tap-to-define mode" : "Tap any word for meaning (or Option+click)"}
+                aria-pressed={dictMode}
+              >
+                <BookAIcon className="size-4.5" />
+              </button>
+              <button
+                onClick={() => {
+                  haptic("tap");
+                  viewRef.current?.deselect();
+                  setSelection(null);
+                  setChrome(false);
+                  setDictMode(false);
                   setStudioActive((a) => !a);
                 }}
                 className={`grid size-10 shrink-0 place-items-center rounded-full transition-[background-color,transform] duration-150 active:scale-90 ${
@@ -2030,6 +2073,27 @@ function Reader() {
         />
       )}
 
+      {/* Tap-to-define mode indicator */}
+      {dictMode && !dictTarget && (
+        <div
+          className={`sheet-in absolute left-1/2 z-30 flex -translate-x-1/2 items-center gap-2.5 rounded-full px-4 py-2 text-xs font-semibold ${g}`}
+          style={{ bottom: "calc(env(safe-area-inset-bottom) + 14px)", color: theme.fg }}
+        >
+          <BookAIcon className="size-3.5 text-lemon-deep" />
+          <span>Tap any word to define</span>
+          <button
+            type="button"
+            onClick={() => {
+              haptic("tick");
+              setDictMode(false);
+            }}
+            className="rounded-full bg-lemon px-2.5 py-0.5 text-[11px] font-semibold text-on-lemon active:scale-95"
+          >
+            Done
+          </button>
+        </div>
+      )}
+
       {/* Selection actions */}
       {selection && !composer && !studioActive && (
         <HighlightActionBar
@@ -2042,6 +2106,21 @@ function Reader() {
           onHighlight={() => createAnnotation({ color: hlColor, style: hlStyle })}
           onEmoji={(emoji) => createAnnotation({ emoji, color: hlColor, style: hlStyle })}
           onNote={() => setComposer(true)}
+          onDefine={
+            isLookupCandidate(selection.text)
+              ? () => {
+                  const view = viewRef.current;
+                  const s = selection;
+                  const word = extractLookupWord(s.text);
+                  if (!word) return;
+                  const context = extractContextFromRange(s.range);
+                  const cfi = view?.getCFI(s.index, s.range) ?? locRef.current?.cfi ?? null;
+                  view?.deselect();
+                  setSelection(null);
+                  setDictTarget({ word, context: context || null, bookId: id, cfi });
+                }
+              : undefined
+          }
           onSticky={() => {
             const view = viewRef.current;
             const s = selection;
@@ -2067,6 +2146,14 @@ function Reader() {
           }}
         />
       )}
+
+      <DictionarySheet
+        target={dictTarget}
+        readerId={me.id}
+        tone={prefs.theme === "night" ? "dark" : "light"}
+        onClose={() => setDictTarget(null)}
+        onToast={toast}
+      />
 
       <NoteComposer
         open={composer && !!selection}

@@ -4,6 +4,7 @@ import { forwardRef, useCallback, useEffect, useImperativeHandle, useLayoutEffec
 import { ExternalLinkIcon } from "lucide-react";
 import type { PaperNote } from "@/lib/types";
 import { selectionOffsetsFromTextNodes, wrapRangesIndexed } from "@/lib/articleHighlights";
+import { extractWordAtPoint } from "@/lib/dictionary";
 import { resolveHighlightColor, resolveHighlightStyle } from "@/lib/notetaking";
 import { isDark } from "@/lib/theme";
 import { DoodleOverlay } from "@/components/DoodleCanvas";
@@ -76,12 +77,14 @@ export const ArticleViewer = forwardRef<PaperViewerHandle, Props>(function Artic
     studioTool,
     inkColor,
     inkSize,
+    dictMode,
     colorOf,
     initial,
     partner,
     onProgress,
     onSelect,
     onNoteTap,
+    onWordTap,
     onStrokesChange,
     onPlaceSticky,
     onOpenSticky,
@@ -267,11 +270,19 @@ export const ArticleViewer = forwardRef<PaperViewerHandle, Props>(function Artic
     }
   }, [body, notes, colorOf]);
 
-  // Tapping a highlight: every note on that spot (highlights can overlap)
+  // Tapping a highlight or a word (in dictionary mode or Alt/Option+click)
   function onClick(event: React.MouseEvent) {
     if (studioActive) return;
     const selection = window.getSelection();
     if (selection && !selection.isCollapsed) return;
+    if (dictMode || event.altKey) {
+      const hit = extractWordAtPoint(document, event.clientX, event.clientY);
+      if (hit) {
+        event.preventDefault();
+        onWordTap({ word: hit.word, context: hit.context });
+      }
+      return;
+    }
     const ids = new Set<string>();
     let el = (event.target as HTMLElement).closest<HTMLElement>("mark[data-note]");
     while (el && contentRef.current?.contains(el)) {
@@ -370,7 +381,7 @@ export const ArticleViewer = forwardRef<PaperViewerHandle, Props>(function Artic
         <div
           ref={contentRef}
           onClick={onClick}
-          className="paper-article"
+          className={`paper-article ${dictMode ? "cursor-help" : ""}`}
           style={{ fontSize: `${18 * scale}px` }}
           dangerouslySetInnerHTML={body}
         />

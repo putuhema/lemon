@@ -196,3 +196,26 @@ export type NotebookNote = {
   created_at: string;
   updated_at: string;
 };
+
+export type VocabStatus = "learning" | "familiar" | "mastered";
+
+/** A word stashed from the dictionary helper while reading, to review and learn later. */
+export type VocabWord = {
+  id: string;
+  reader_id: string;
+  word: string;
+  phonetic: string | null;
+  part_of_speech: string | null;
+  definition: string;
+  example: string | null;
+  context: string | null;
+  audio_url: string | null;
+  book_id: string | null;
+  paper_id: string | null;
+  cfi: string | null;
+  page: number | null;
+  status: VocabStatus;
+  note: string | null;
+  created_at: string;
+  updated_at: string;
+};

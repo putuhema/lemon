@@ -5,6 +5,7 @@ import { Suspense, useEffect, useMemo, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import {
   ArrowUpRightIcon,
+  BookAIcon,
   BookOpenIcon,
   CheckSquareIcon,
   CloudOffIcon,
@@ -19,6 +20,7 @@ import {
   StickyNoteIcon,
   Trash2Icon,
   TypeIcon,
+  Volume2Icon,
 } from "lucide-react";
 import { LayoutGroup, motion, MotionConfig } from "motion/react";
 import { useLemon } from "@/lib/lemon";
@@ -48,16 +50,25 @@ import {
   updateNotebookNote,
   updateStickyNote,
 } from "@/lib/notesStore";
-import type { Book, InkStroke, NotebookNote, Paper, StickyColor, StickyNote } from "@/lib/types";
+import {
+  cycleVocabStatus,
+  formatVocabAsMarkdown,
+  normalizeWord,
+  pronounceWord,
+  VOCAB_STATUS_META,
+} from "@/lib/dictionary";
+import { deleteVocabWord, loadVocabWords, updateVocabWord } from "@/lib/vocabStore";
+import type { Book, InkStroke, NotebookNote, Paper, StickyColor, StickyNote, VocabStatus, VocabWord } from "@/lib/types";
 import { AppNav } from "@/components/AppNav";
 import { BotHead } from "@/components/BotHead";
 import { ConfirmButton } from "@/components/ConfirmButton";
+import { DictionarySheet, type DictionaryTarget } from "@/components/DictionarySheet";
 import { DoodlePad, DoodleSvg } from "@/components/DoodleCanvas";
 import { NotMember, Splash } from "@/components/Gate";
 import { Sheet } from "@/components/Sheet";
 import { StickyBody, StickyNoteCard, StickyNoteEditor } from "@/components/StickyNoteCard";
 
-type NotesTab = "notebook" | "stickies" | "highlights";
+type NotesTab = "notebook" | "stickies" | "highlights" | "words";
 
 type UnifiedHighlight = {
   id: string;
@@ -93,7 +104,8 @@ function NotesHub() {
   const offline = useOffline();
 
   const rawTab = params.get("tab");
-  const tab: NotesTab = rawTab === "stickies" || rawTab === "highlights" ? rawTab : "notebook";
+  const tab: NotesTab =
+    rawTab === "stickies" || rawTab === "highlights" || rawTab === "words" ? rawTab : "notebook";
 
   const [loading, setLoading] = useState(true);
   const [books, setBooks] = useState<Book[]>([]);
@@ -101,11 +113,15 @@ function NotesHub() {
   const [notebook, setNotebook] = useState<NotebookNote[]>([]);
   const [stickies, setStickies] = useState<StickyNote[]>([]);
   const [highlights, setHighlights] = useState<UnifiedHighlight[]>([]);
+  const [vocabWords, setVocabWords] = useState<VocabWord[]>([]);
 
   const [query, setQuery] = useState("");
   const [stickyColorFilter, setStickyColorFilter] = useState<StickyColor | "all">("all");
   const [hlColorFilter, setHlColorFilter] = useState<string>("all");
   const [hlReaderFilter, setHlReaderFilter] = useState<"all" | "mine" | "partner">("all");
+  const [vocabStatusFilter, setVocabStatusFilter] = useState<VocabStatus | "all">("all");
+  const [lookupInput, setLookupInput] = useState("");
+  const [dictTarget, setDictTarget] = useState<DictionaryTarget | null>(null);
 
   // Editors
   const [editingNote, setEditingNote] = useState<NotebookNote | null>(null);
@@ -117,9 +133,10 @@ function NotesHub() {
     if (!me) return;
     let cancelled = false;
     (async () => {
-      const [nb, st, bRes, pRes, aRes] = await Promise.all([
+      const [nb, st, vw, bRes, pRes, aRes] = await Promise.all([
         loadNotebookNotes(),
         loadStickyNotes(),
+        loadVocabWords(),
         supabase.from("books").select("*").order("created_at", { ascending: false }),
         supabase.from("papers").select("id,kind,title,source,byline,source_url,file_path,page_count,added_by,created_at").order("created_at", { ascending: false }),
         supabase.from("annotations").select("*").order("created_at", { ascending: false }).limit(250),
@@ -127,6 +144,7 @@ function NotesHub() {
       if (cancelled) return;
       setNotebook(nb);
       setStickies(st);
+      setVocabWords(vw);
       setBooks((bRes.data ?? []) as Book[]);
       setPapers((pRes.data ?? []) as Paper[]);
       setHighlights(enrichAnnotations((aRes.data ?? []) as UnifiedHighlight[]));
@@ -181,6 +199,21 @@ function NotesHub() {
       );
     });
   }, [highlights, hlReaderFilter, hlColorFilter, q, me?.id, colorOf, bookById, paperById]);
+
+  const filteredVocab = useMemo(() => {
+    return vocabWords.filter((w) => {
+      if (vocabStatusFilter !== "all" && w.status !== vocabStatusFilter) return false;
+      if (!q) return true;
+      const srcTitle = w.book_id ? bookById.get(w.book_id)?.title : w.paper_id ? paperById.get(w.paper_id)?.title : "";
+      return (
+        w.word.toLowerCase().includes(q) ||
+        w.definition.toLowerCase().includes(q) ||
+        (w.context ?? "").toLowerCase().includes(q) ||
+        (w.note ?? "").toLowerCase().includes(q) ||
+        (srcTitle ?? "").toLowerCase().includes(q)
+      );
+    });
+  }, [vocabWords, vocabStatusFilter, q, bookById, paperById]);
 
   if (!ready || !me) return notMember ? <NotMember /> : <Splash />;
 
@@ -242,7 +275,7 @@ function NotesHub() {
       <div className="flex items-center justify-between gap-3">
         <div>
           <h1 className="font-serif text-2xl font-semibold tracking-tight">Notes</h1>
-          <p className="text-xs text-muted">Notebook, sticky wall & highlights</p>
+          <p className="text-xs text-muted">Notebook, stickies, highlights & words</p>
         </div>
         <div className="flex items-center gap-1.5">
           <button
@@ -284,12 +317,13 @@ function NotesHub() {
       {/* Segmented tabs */}
       <MotionConfig reducedMotion="user">
         <LayoutGroup id="notes-tabs">
-          <div role="tablist" aria-label="Notetaking views" className="mt-4 grid grid-cols-3 rounded-full bg-ink/5 p-1 text-sm font-semibold">
+          <div role="tablist" aria-label="Notetaking views" className="mt-4 grid grid-cols-4 rounded-full bg-ink/5 p-1 text-sm font-semibold">
             {(
               [
                 ["notebook", "Notebook"],
                 ["stickies", `Stickies${stickies.length ? ` · ${stickies.length}` : ""}`],
                 ["highlights", `Highlights${highlights.length ? ` · ${highlights.length}` : ""}`],
+                ["words", `Words${vocabWords.length ? ` · ${vocabWords.length}` : ""}`],
               ] as const
             ).map(([id, label]) => (
               <button
@@ -531,7 +565,7 @@ function NotesHub() {
             </div>
           )}
         </section>
-      ) : (
+      ) : tab === "highlights" ? (
         <section className="mt-5">
           {/* Readwise-style filter bar + Export Markdown */}
           <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
@@ -653,7 +687,239 @@ function NotesHub() {
             </div>
           )}
         </section>
+      ) : (
+        <section className="mt-5">
+          {/* Quick dictionary lookup form */}
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              const clean = normalizeWord(lookupInput);
+              if (!clean) return;
+              haptic("tap");
+              setDictTarget({ word: clean });
+              setLookupInput("");
+            }}
+            className="mb-4 flex items-center gap-2"
+          >
+            <div className="relative min-w-0 flex-1">
+              <BookAIcon className="pointer-events-none absolute top-1/2 left-3.5 size-4 -translate-y-1/2 text-muted" />
+              <input
+                value={lookupInput}
+                onChange={(e) => setLookupInput(e.target.value)}
+                placeholder="Look up a word to learn…"
+                className="w-full rounded-full border border-ink/10 bg-paper py-2 pr-4 pl-10 text-sm outline-none focus:border-lemon-deep"
+              />
+            </div>
+            <button
+              type="submit"
+              disabled={!lookupInput.trim()}
+              className="h-9 shrink-0 rounded-full bg-lemon px-4 text-xs font-semibold text-on-lemon active:scale-95 disabled:opacity-45"
+            >
+              Define
+            </button>
+          </form>
+
+          {/* Status filters + Markdown export */}
+          <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
+            <div className="flex flex-wrap items-center gap-1.5">
+              {(["all", "learning", "familiar", "mastered"] as const).map((st) => {
+                const active = vocabStatusFilter === st;
+                const meta = st === "all" ? null : VOCAB_STATUS_META[st];
+                return (
+                  <button
+                    key={st}
+                    type="button"
+                    onClick={() => {
+                      haptic("tick");
+                      setVocabStatusFilter(st);
+                    }}
+                    className={`rounded-full px-3 py-1 text-xs font-semibold transition-colors ${
+                      active ? "bg-lemon text-on-lemon" : "bg-ink/5 text-muted hover:text-ink"
+                    }`}
+                  >
+                    {meta ? `${meta.emoji} ${meta.label}` : "All"}
+                  </button>
+                );
+              })}
+            </div>
+            {filteredVocab.length > 0 && (
+              <button
+                type="button"
+                onClick={() => {
+                  navigator.clipboard?.writeText(formatVocabAsMarkdown(filteredVocab));
+                  haptic("success");
+                  toast("Copied learned words as Markdown");
+                }}
+                className="inline-flex items-center gap-1 rounded-full bg-ink/5 px-3 py-1 text-xs font-semibold text-muted hover:text-ink active:scale-95"
+              >
+                <CopyIcon className="size-3.5" /> Export
+              </button>
+            )}
+          </div>
+
+          {filteredVocab.length === 0 ? (
+            <div className="rounded-3xl border border-dashed border-ink/12 px-6 py-12 text-center">
+              <p className="text-3xl">🌱</p>
+              <p className="mt-2 font-serif text-lg font-semibold">Your wordbook is empty</p>
+              <p className="mt-1 text-sm text-muted">
+                Tap or highlight any word while reading to look up its meaning and stash it here.
+              </p>
+            </div>
+          ) : (
+            <div className="space-y-3">
+              {filteredVocab.map((w) => {
+                const meta = VOCAB_STATUS_META[w.status];
+                const src = sourceInfo(w.book_id, w.paper_id, w.cfi, w.page);
+                const isMine = w.reader_id === me.id;
+                return (
+                  <article
+                    key={w.id}
+                    className="rounded-3xl border border-ink/10 bg-paper p-4"
+                  >
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="min-w-0 flex-1">
+                        <div className="flex flex-wrap items-baseline gap-2">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              haptic("tick");
+                              setDictTarget({
+                                word: w.word,
+                                context: w.context,
+                                bookId: w.book_id,
+                                paperId: w.paper_id,
+                                cfi: w.cfi,
+                                page: w.page,
+                              });
+                            }}
+                            className="font-serif text-lg font-semibold leading-snug hover:underline underline-offset-4 break-words [overflow-wrap:anywhere]"
+                          >
+                            {w.word}
+                          </button>
+                          {w.phonetic && (
+                            <span className="font-mono text-xs text-muted">{w.phonetic}</span>
+                          )}
+                          {w.part_of_speech && (
+                            <span className="rounded-full bg-lemon/25 px-2 py-0.5 text-[10.5px] font-semibold lowercase">
+                              {w.part_of_speech}
+                            </span>
+                          )}
+                        </div>
+                      </div>
+                      <div className="flex shrink-0 items-center gap-1">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            haptic("tick");
+                            pronounceWord(w.word, w.audio_url);
+                          }}
+                          aria-label={`Pronounce ${w.word}`}
+                          className="grid size-8 place-items-center rounded-full bg-ink/5 hover:bg-ink/10 active:scale-90"
+                        >
+                          <Volume2Icon className="size-4" />
+                        </button>
+                        {isMine ? (
+                          <button
+                            type="button"
+                            onClick={async () => {
+                              haptic("tick");
+                              const next = cycleVocabStatus(w.status);
+                              const updated = await updateVocabWord(w.id, { status: next });
+                              setVocabWords((all) => all.map((x) => (x.id === updated.id ? updated : x)));
+                            }}
+                            className="rounded-full px-2.5 py-1 text-[11px] font-semibold transition-transform active:scale-95"
+                            style={{
+                              background: meta.badgeBg,
+                              color: dark ? "#f5e9c8" : meta.badgeText,
+                            }}
+                            title="Tap to cycle mastery"
+                          >
+                            {meta.emoji} {meta.label}
+                          </button>
+                        ) : (
+                          <span
+                            className="rounded-full px-2.5 py-1 text-[11px] font-semibold"
+                            style={{
+                              background: meta.badgeBg,
+                              color: dark ? "#f5e9c8" : meta.badgeText,
+                            }}
+                          >
+                            {meta.emoji} {meta.label}
+                          </span>
+                        )}
+                      </div>
+                    </div>
+
+                    <p className="mt-2 text-sm leading-relaxed break-words [overflow-wrap:anywhere]">{w.definition}</p>
+
+                    {w.example && (
+                      <p className="mt-1 font-serif text-[13.5px] italic text-muted">“{w.example}”</p>
+                    )}
+
+                    {w.context && (
+                      <p className="mt-2 border-l-2 border-lemon-deep/60 pl-2.5 font-serif text-xs italic text-muted break-words [overflow-wrap:anywhere]">
+                        “{w.context}”
+                      </p>
+                    )}
+
+                    {w.note && (
+                      <p className="mt-2 rounded-xl bg-ink/[0.04] px-2.5 py-1.5 text-xs text-ink/85">
+                        {w.note}
+                      </p>
+                    )}
+
+                    <div className="mt-3 flex flex-wrap items-center justify-between gap-2 text-[11px] text-muted">
+                      <span className="flex items-center gap-1.5">
+                        <BotHead color={colorOf(w.reader_id)} size={18} />
+                        {isMine ? "You" : nameOf(w.reader_id)} · {timeAgo(w.created_at)}
+                      </span>
+                      <div className="flex items-center gap-1.5">
+                        {src.label && src.href && (
+                          <Link
+                            href={src.href}
+                            className="inline-flex max-w-[180px] items-center gap-1 rounded-full bg-ink/5 px-2.5 py-1 text-[11px] font-medium text-muted hover:text-ink"
+                          >
+                            <span className="truncate">{src.label}</span>
+                            <ArrowUpRightIcon className="size-3 shrink-0" />
+                          </Link>
+                        )}
+                        {isMine && (
+                          <ConfirmButton
+                            confirmLabel="Remove?"
+                            onConfirm={async () => {
+                              setVocabWords((all) => all.filter((x) => x.id !== w.id));
+                              await deleteVocabWord(w.id);
+                              toast("Removed word");
+                            }}
+                            className="rounded-full px-2.5 py-1 text-[11px] font-medium text-muted hover:bg-red-500/10 hover:text-red-500"
+                          >
+                            Delete
+                          </ConfirmButton>
+                        )}
+                      </div>
+                    </div>
+                  </article>
+                );
+              })}
+            </div>
+          )}
+        </section>
       )}
+
+      {/* Dictionary lookup sheet */}
+      <DictionarySheet
+        target={dictTarget}
+        readerId={me.id}
+        tone={dark ? "dark" : "light"}
+        onClose={() => setDictTarget(null)}
+        onStashed={(saved) => {
+          setVocabWords((all) => [saved, ...all.filter((x) => x.id !== saved.id)]);
+        }}
+        onRemoved={(removedId) => {
+          setVocabWords((all) => all.filter((x) => x.id !== removedId));
+        }}
+        onToast={toast}
+      />
 
       {/* Rich Notebook Note Editor Sheet */}
       <NotebookEditorSheet

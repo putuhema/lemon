@@ -29,6 +29,7 @@ export type PaperViewerProps = {
   studioTool: StudioTool;
   inkColor: string;
   inkSize: number;
+  dictMode: boolean;
   colorOf: (readerId: string) => string;
   initial: Place;
   /** Your partner's place, shown as a marker. */
@@ -36,6 +37,7 @@ export type PaperViewerProps = {
   onProgress: (place: Place) => void;
   onSelect: (selection: PaperSelection | null) => void;
   onNoteTap: (ids: string[]) => void;
+  onWordTap: (hit: { word: string; context: string; page?: number }) => void;
   onStrokesChange: (page: number, fraction: number, strokes: InkStroke[]) => void;
   onPlaceSticky: (page: number, x: number, y: number, fraction: number) => void;
   onOpenSticky: (sticky: StickyNote) => void;

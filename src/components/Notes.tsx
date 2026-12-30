@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import {
+  BookAIcon,
   CopyIcon,
   HighlighterIcon,
   ImageIcon,
@@ -71,6 +72,7 @@ export function HighlightActionBar({
   onNote,
   onSticky,
   onCopy,
+  onDefine,
   className = "",
   inlineStyle,
 }: {
@@ -83,6 +85,7 @@ export function HighlightActionBar({
   onNote: () => void;
   onSticky: () => void;
   onCopy: () => void;
+  onDefine?: () => void;
   className?: string;
   inlineStyle?: React.CSSProperties;
 }) {
@@ -154,7 +157,7 @@ export function HighlightActionBar({
       </div>
 
       {/* Primary actions */}
-      <div className="mt-1.5 grid grid-cols-4 gap-1.5 text-xs font-semibold">
+      <div className={`mt-1.5 grid gap-1.5 text-xs font-semibold ${onDefine ? "grid-cols-5" : "grid-cols-4"}`}>
         <button
           type="button"
           onClick={onHighlight}
@@ -170,6 +173,16 @@ export function HighlightActionBar({
         >
           <PenLineIcon className="size-3.5" /> Note
         </button>
+        {onDefine && (
+          <button
+            type="button"
+            onClick={onDefine}
+            className="flex h-10 items-center justify-center gap-1 rounded-full transition-transform duration-150 ease-out active:scale-[0.97]"
+            style={{ background: "rgba(124, 184, 240, 0.28)" }}
+          >
+            <BookAIcon className="size-3.5" /> Define
+          </button>
+        )}
         <button
           type="button"
           onClick={onSticky}

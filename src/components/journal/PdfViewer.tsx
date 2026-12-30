@@ -4,6 +4,7 @@ import { forwardRef, memo, useCallback, useEffect, useImperativeHandle, useLayou
 import type { PDFDocumentLoadingTask, PDFDocumentProxy, RenderTask } from "pdfjs-dist";
 import { loadPdfjs } from "@/lib/papers";
 import { groupBy } from "@/lib/collections";
+import { extractWordAtPoint } from "@/lib/dictionary";
 import { squigglyPath } from "@/lib/ink";
 import { resolveHighlightColor, resolveHighlightStyle } from "@/lib/notetaking";
 import type { InkStroke, PageDoodle, PaperNote, Rect, StickyNote } from "@/lib/types";
@@ -81,12 +82,14 @@ export const PdfViewer = forwardRef<PaperViewerHandle, Props>(function PdfViewer
     studioTool,
     inkColor,
     inkSize,
+    dictMode,
     colorOf,
     initial,
     partner,
     onProgress,
     onSelect,
     onNoteTap,
+    onWordTap,
     onStrokesChange,
     onPlaceSticky,
     onOpenSticky,
@@ -407,10 +410,12 @@ export const PdfViewer = forwardRef<PaperViewerHandle, Props>(function PdfViewer
               studioTool={studioTool}
               inkColor={inkColor}
               inkSize={inkSize}
+              dictMode={dictMode}
               colorOf={colorOf}
               partner={partner && partner.page === n ? partner : null}
               root={scrollEl}
               onNoteTap={onNoteTap}
+              onWordTap={onWordTap}
               onStrokesChange={onStrokesChange}
               onPlaceSticky={onPlaceSticky}
               onOpenSticky={onOpenSticky}
@@ -436,10 +441,12 @@ const PdfPage = memo(function PdfPage({
   studioTool,
   inkColor,
   inkSize,
+  dictMode,
   colorOf,
   partner,
   root,
   onNoteTap,
+  onWordTap,
   onStrokesChange,
   onPlaceSticky,
   onOpenSticky,
@@ -458,10 +465,12 @@ const PdfPage = memo(function PdfPage({
   studioTool: StudioTool;
   inkColor: string;
   inkSize: number;
+  dictMode: boolean;
   colorOf: (id: string) => string;
   partner: { name: string; color: string } | null;
   root: HTMLElement | null;
   onNoteTap: (ids: string[]) => void;
+  onWordTap: (hit: { word: string; context: string; page?: number }) => void;
   onStrokesChange: (page: number, fraction: number, strokes: InkStroke[]) => void;
   onPlaceSticky: (page: number, x: number, y: number, fraction: number) => void;
   onOpenSticky: (sticky: StickyNote) => void;
@@ -551,11 +560,20 @@ const PdfPage = memo(function PdfPage({
     };
   }, [doc, visible, number, width]);
 
-  // Tapping a highlight (the text layer sits on top, so find it by position)
+  // Tapping a highlight or a word (in dictionary mode or Alt/Option+click)
   function onClick(e: React.MouseEvent<HTMLDivElement>) {
-    if (studioActive || !notes.length) return;
+    if (studioActive) return;
     const selection = window.getSelection();
     if (selection && !selection.isCollapsed) return;
+    if (dictMode || e.altKey) {
+      const hit = extractWordAtPoint(document, e.clientX, e.clientY);
+      if (hit) {
+        e.preventDefault();
+        onWordTap({ word: hit.word, context: hit.context, page: number });
+      }
+      return;
+    }
+    if (!notes.length) return;
     const box = e.currentTarget.getBoundingClientRect();
     const x = (e.clientX - box.left) / box.width;
     const y = (e.clientY - box.top) / box.height;
@@ -658,7 +676,7 @@ const PdfPage = memo(function PdfPage({
         })}
       </div>
 
-      <div ref={textRef} className="textLayer" />
+      <div ref={textRef} className={`textLayer ${dictMode ? "cursor-help" : ""}`} />
 
       {/* Freehand doodle & doodle-highlighter layer anchored to this page */}
       <DoodleOverlay
