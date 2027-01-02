@@ -2,6 +2,7 @@ export type ThemeName = "paper" | "sepia" | "matcha" | "night";
 export type FontChoice = "book" | "serif" | "sans";
 export type LineSpacing = "snug" | "normal" | "airy";
 export type PageTransition = "slide" | "fade" | "none";
+export type ReadingFlow = "paginated" | "scrolled";
 export type LineFocusSize = "off" | "1" | "3" | "5";
 export type Prefs = {
   theme: ThemeName;
@@ -10,8 +11,14 @@ export type Prefs = {
   spacing?: LineSpacing;
   paperGrain?: boolean;
   transition?: PageTransition;
+  flow?: ReadingFlow;
   lineFocus?: LineFocusSize;
 };
+
+export const READING_FLOWS: ReadonlyArray<{ id: ReadingFlow; label: string }> = [
+  { id: "paginated", label: "Pages" },
+  { id: "scrolled", label: "Scroll" },
+];
 
 export const PAGE_TRANSITIONS: ReadonlyArray<{ id: PageTransition; label: string }> = [
   { id: "slide", label: "Slide" },
@@ -71,6 +78,9 @@ export function resolveInitialPrefs(savedJson: string | null, appIsDark: boolean
       const parsed = { ...DEFAULT_PREFS, ...JSON.parse(savedJson) } as Prefs & { transition?: string };
       if (parsed.transition && !["slide", "fade", "none"].includes(parsed.transition)) {
         parsed.transition = "slide";
+      }
+      if (parsed.flow && !["paginated", "scrolled"].includes(parsed.flow)) {
+        parsed.flow = "paginated";
       }
       return parsed as Prefs;
     } catch {

@@ -15,10 +15,18 @@ const WEEKDAYS = Array.from({ length: 7 }, (_, i) =>
 );
 
 /**
- * This month's reading days: a lemon on days you both read, a dot in your color on days only
- * one of you did. The streak and its lemon tree sit on top.
+ * This month's reading days: in solo mode, a lemon on every day you read;
+ * when paired, a lemon on days you both read and a dot in your color on solo days.
  */
-export const MonthCalendar = memo(function MonthCalendar({ streak, me, partner }: { streak: Streak; me: Reader; partner: Reader }) {
+export const MonthCalendar = memo(function MonthCalendar({
+  streak,
+  me,
+  partner,
+}: {
+  streak: Streak;
+  me: Reader;
+  partner?: Reader | null;
+}) {
   const { current, best, meToday, partnerToday, today, on } = streak;
   const [y, m] = today.split("-").map(Number);
   const ym = `${y}-${PAD2[m]}`;
@@ -28,8 +36,8 @@ export const MonthCalendar = memo(function MonthCalendar({ streak, me, partner }
   const lead = (firstDate.getDay() + 6) % 7;
   const monthName = MONTH_FMT.format(firstDate);
 
-  const status =
-    meToday && partnerToday
+  const status = partner
+    ? meToday && partnerToday
       ? "You both read today"
       : meToday
         ? `You read today · waiting on ${partner.name}`
@@ -37,7 +45,12 @@ export const MonthCalendar = memo(function MonthCalendar({ streak, me, partner }
           ? `${partner.name} read today · your turn`
           : current > 0
             ? "Read a few pages to keep it going"
-            : "Read a few pages together to start a streak";
+            : "Read a few pages together to start a streak"
+    : meToday
+      ? "You read today"
+      : current > 0
+        ? "Read a few pages to keep it going"
+        : "Read a few pages to grow your tree";
 
   return (
     <section className="rounded-3xl bg-paper p-4 ring-1 ring-ink/5">
@@ -69,49 +82,59 @@ export const MonthCalendar = memo(function MonthCalendar({ streak, me, partner }
         {Array.from({ length: daysInMonth }, (_, i) => {
           const day = `${ym}-${PAD2[i + 1]}`;
           const who = on(day);
-          const both = who.me && who.partner;
+          const lit = partner ? who.me && who.partner : who.me;
           const isToday = day === today;
           const future = day > today;
-          const label = both
-            ? "you both read"
-            : who.me
-              ? `you read`
-              : who.partner
-                ? `${partner.name} read`
-                : future
-                  ? ""
-                  : "no reading";
+          const label = partner
+            ? lit
+              ? "you both read"
+              : who.me
+                ? "you read"
+                : who.partner
+                  ? `${partner.name} read`
+                  : future
+                    ? ""
+                    : "no reading"
+            : lit
+              ? "you read"
+              : future
+                ? ""
+                : "no reading";
           return (
             <div key={day} role="gridcell" aria-label={`${i + 1}${label ? `, ${label}` : ""}`} className="flex flex-col items-center gap-0.5">
               <span
                 className={`grid size-9 place-items-center rounded-full text-sm tabular-nums ${
-                  both ? "bg-lemon font-semibold text-on-lemon" : future ? "text-muted/50" : ""
+                  lit ? "bg-lemon font-semibold text-on-lemon" : future ? "text-muted/50" : ""
                 } ${isToday ? "ring-2 ring-ink/70 ring-offset-2 ring-offset-paper" : ""}`}
               >
                 {i + 1}
               </span>
-              <span className="flex h-1.5 gap-0.5" aria-hidden>
-                {!both && who.me && <span className="size-1.5 rounded-full" style={{ background: me.color }} />}
-                {!both && who.partner && <span className="size-1.5 rounded-full" style={{ background: partner.color }} />}
-              </span>
+              {partner && (
+                <span className="flex h-1.5 gap-0.5" aria-hidden>
+                  {!lit && who.me && <span className="size-1.5 rounded-full" style={{ background: me.color }} />}
+                  {!lit && who.partner && <span className="size-1.5 rounded-full" style={{ background: partner.color }} />}
+                </span>
+              )}
             </div>
           );
         })}
       </div>
 
-      <div className="mt-3 flex flex-wrap items-center justify-center gap-x-4 gap-y-1.5 text-[11px] text-muted">
-        <span className="flex shrink-0 items-center gap-1.5">
-          <span className="size-3 shrink-0 rounded-full bg-lemon" /> Both
-        </span>
-        <span className="flex min-w-0 max-w-[140px] items-center gap-1.5">
-          <span className="size-1.5 shrink-0 rounded-full" style={{ background: me.color }} />
-          <span className="truncate">{me.name}</span>
-        </span>
-        <span className="flex min-w-0 max-w-[140px] items-center gap-1.5">
-          <span className="size-1.5 shrink-0 rounded-full" style={{ background: partner.color }} />
-          <span className="truncate">{partner.name}</span>
-        </span>
-      </div>
+      {partner && (
+        <div className="mt-3 flex flex-wrap items-center justify-center gap-x-4 gap-y-1.5 text-[11px] text-muted">
+          <span className="flex shrink-0 items-center gap-1.5">
+            <span className="size-3 shrink-0 rounded-full bg-lemon" /> Both
+          </span>
+          <span className="flex min-w-0 max-w-[140px] items-center gap-1.5">
+            <span className="size-1.5 shrink-0 rounded-full" style={{ background: me.color }} />
+            <span className="truncate">{me.name}</span>
+          </span>
+          <span className="flex min-w-0 max-w-[140px] items-center gap-1.5">
+            <span className="size-1.5 shrink-0 rounded-full" style={{ background: partner.color }} />
+            <span className="truncate">{partner.name}</span>
+          </span>
+        </div>
+      )}
     </section>
   );
 });

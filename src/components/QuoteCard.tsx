@@ -169,7 +169,8 @@ async function drawCard(opts: {
   ctx.fillStyle = MUTED;
   ctx.font = `600 26px ${serif}`;
   ctx.fillText("Lemon", 166, 1260);
-  bots.forEach((img, i) => ctx.drawImage(img, 720 + i * 120, 1112, 130, 118));
+  const startX = bots.length === 1 ? 840 : 720;
+  bots.forEach((img, i) => ctx.drawImage(img, startX + i * 120, 1112, 130, 118));
 
   return new Promise<Blob>((resolve) => canvas.toBlob((b) => resolve(b!), "image/png"));
 }
@@ -185,7 +186,7 @@ export function QuoteCard({
   annotation: Pick<Annotation, "quote" | "note" | "reader_id"> | null;
   book: CardSource | null;
   me: Reader;
-  partner: Reader;
+  partner?: Reader | null;
   onClose: () => void;
 }) {
   const botsRef = useRef<HTMLDivElement>(null);
@@ -200,7 +201,7 @@ export function QuoteCard({
       // Wait a frame so the hidden bots below are in the page
       await new Promise((r) => requestAnimationFrame(r));
       const bots = [...(botsRef.current?.querySelectorAll("svg") ?? [])] as SVGSVGElement[];
-      const by = annotation.reader_id === me.id ? me : partner;
+      const by = annotation.reader_id === me.id || !partner ? me : partner;
       const blob = await drawCard({
         quote: annotation.quote,
         note: annotation.note,
@@ -243,7 +244,7 @@ export function QuoteCard({
       {/* the bots, rendered once so they can be drawn into the image */}
       <div ref={botsRef} className="pointer-events-none fixed -left-[9999px]" aria-hidden>
         <BotHead color={me.color} size={130} mood="happy" />
-        <BotHead color={partner.color} size={130} mood="love" />
+        {partner && <BotHead color={partner.color} size={130} mood="love" />}
       </div>
       <div className="mx-auto aspect-[4/5] w-full max-w-xs overflow-hidden rounded-2xl ring-1 ring-ink/10">
         {url ? (

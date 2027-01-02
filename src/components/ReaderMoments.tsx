@@ -143,7 +143,7 @@ export const BookFinishedCard = memo(function BookFinishedCard({
   open: boolean;
   book: Book | null;
   me: Reader;
-  partner: Reader;
+  partner?: Reader | null;
   stats: { sessionPages: number; highlights: number; stickies: number };
   dark: boolean;
   onClose: () => void;
@@ -189,7 +189,7 @@ export const BookFinishedCard = memo(function BookFinishedCard({
 
         <div className="mx-auto flex items-end justify-center gap-3 pt-1">
           <BotHead color={me.color} size={62} mood="happy" bob />
-          <BotHead color={partner.color} size={56} mood="love" bob />
+          {partner && <BotHead color={partner.color} size={56} mood="love" bob />}
         </div>
 
         <p className="mt-3 text-xs font-semibold tracking-wide text-lemon-deep uppercase">
@@ -220,7 +220,7 @@ export const BookFinishedCard = memo(function BookFinishedCard({
             onClick={() => haptic("success")}
             className="w-full rounded-full bg-lemon py-3 text-sm font-semibold text-on-lemon transition-[transform,filter] duration-150 ease-[cubic-bezier(0.23,1,0.32,1)] active:scale-[0.97]"
           >
-            Open Our Book keepsake
+            Open {partner ? "Our Book" : "Book"} keepsake
           </Link>
           <button
             type="button"

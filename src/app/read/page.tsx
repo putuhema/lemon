@@ -24,6 +24,7 @@ import {
   LINE_FOCUS_OPTIONS,
   optionOutlineShadow,
   PAGE_TRANSITIONS,
+  READING_FLOWS,
   resolveInitialPrefs,
   SPOILER_SLACK,
   THEMES,
@@ -33,6 +34,7 @@ import {
   type LineSpacing,
   type PageTransition,
   type Prefs,
+  type ReadingFlow,
 } from "@/lib/readerStyle";
 import {
   buildTrackMarkers,
@@ -151,7 +153,7 @@ import {
 import { extractContextFromRange, extractLookupWord, extractWordAtPoint, isLookupCandidate } from "@/lib/dictionary";
 import { DictionarySheet, type DictionaryTarget } from "@/components/DictionarySheet";
 import { LineFocusOverlay } from "@/components/LineFocusOverlay";
-import { playPageTransition } from "@/components/PageTransition";
+import { playPageTransition, playPageTurnShadow } from "@/components/PageTransition";
 import { LemonMark } from "@/components/LemonMark";
 import { AnnotationThread, HighlightActionBar, NoteComposer } from "@/components/Notes";
 
@@ -583,8 +585,7 @@ function Reader() {
       if (
         before < PAGES_PER_DAY &&
         total >= PAGES_PER_DAY &&
-        meRef.current &&
-        partnerRef.current
+        meRef.current
       ) {
         haptic("success");
         launchSpark("🍋", "right");
@@ -593,16 +594,18 @@ function Reader() {
           .from("reading_days")
           .select("reader_id,day,pages")
           .gte("day", since);
-        const s = computeStreak(data ?? [], meRef.current.id, partnerRef.current.id);
+        const partnerId = partnerRef.current?.id ?? null;
+        const s = computeStreak(data ?? [], meRef.current.id, partnerId);
+        const grew = partnerId ? s.partnerToday : s.meToday;
         showPeek({
           color: meRef.current.color,
           mood: "happy",
           side: "left",
           label: meRef.current.name,
-          bubble: s.partnerToday ? `Day ${s.current}` : "Today’s pages ✓",
+          bubble: grew ? `Day ${s.current}` : "Today’s pages ✓",
         });
         toastRef.current(
-          s.partnerToday
+          grew
             ? `The tree grew · Day ${s.current}`
             : "Today’s pages ✓",
         );
@@ -768,7 +771,7 @@ function Reader() {
         if (cancelled) return;
 
         const r = view.renderer;
-        r.setAttribute("flow", "paginated");
+        r.setAttribute("flow", prefsRef.current.flow ?? "paginated");
         r.setAttribute("margin", "44px");
         r.setAttribute("gap", "7%");
         r.setAttribute("max-inline-size", "680px");
@@ -801,9 +804,18 @@ function Reader() {
           lastActivityAtRef.current = now;
           if (last !== null && fraction !== last) {
             setShowRecap(false);
+            const flowMode: ReadingFlow = prefsRef.current.flow ?? "paginated";
             const transitionMode: PageTransition = prefsRef.current.transition ?? "slide";
-            if (transitionMode === "fade") {
-              playPageTransition(hostRef.current, transitionMode);
+            if (flowMode === "paginated") {
+              if (transitionMode === "fade") {
+                playPageTransition(hostRef.current, transitionMode);
+              } else if (transitionMode === "slide" && isStep) {
+                playPageTurnShadow(
+                  hostRef.current,
+                  fraction > last ? "next" : "prev",
+                  prefsRef.current.theme === "night",
+                );
+              }
             }
           }
           if (isStep) {
@@ -1129,7 +1141,8 @@ function Reader() {
     const view = viewRef.current;
     if (status !== "ready" || !view) return;
     view.renderer.setStyles?.(bookCSS(prefs));
-    if ((prefs.transition ?? "slide") === "slide") {
+    view.renderer.setAttribute("flow", prefs.flow ?? "paginated");
+    if ((prefs.transition ?? "slide") === "slide" && (prefs.flow ?? "paginated") === "paginated") {
       view.renderer.setAttribute("animated", "");
     } else {
       view.renderer.removeAttribute("animated");
@@ -1682,7 +1695,7 @@ function Reader() {
   const chapterTimeLabel = formatMinutesLeft(loc?.sectionMin);
   const bookTimeLabel = formatMinutesLeft(loc?.totalMin);
 
-  if (!me || !partner) return <div className="fixed inset-0 bg-cream" />;
+  if (!me) return <div className="fixed inset-0 bg-cream" />;
 
   return (
     <div className="fixed inset-0 overflow-hidden" style={{ background: theme.bg, color: theme.fg }}>
@@ -1810,7 +1823,7 @@ function Reader() {
               </span>
             ) : (
               <>
-                {partnerPos && (
+                {partner && partnerPos && (
                   <span className="flex items-center gap-1">
                     <span className="inline-block size-2 rounded-full" style={{ background: partner.color }} />
                     {pct(partnerPos.fraction)}
@@ -1846,7 +1859,7 @@ function Reader() {
       )}
 
       {/* Live pill: partner is in this book right now (+ one-tap emoji spark!) */}
-      {status === "ready" && partnerHere && (
+      {status === "ready" && partner && partnerHere && (
         <div
           className={`absolute left-1/2 z-20 flex h-9 max-w-[calc(100vw-24px)] -translate-x-1/2 items-center gap-1 rounded-full p-1 text-xs font-medium transition-[translate,opacity] duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none ${g} ${
             chrome ? "pointer-events-none -translate-y-3 opacity-0" : ""
@@ -1918,38 +1931,14 @@ function Reader() {
               <button
                 onClick={() => {
                   haptic("tap");
-                  viewRef.current?.deselect();
-                  setSelection(null);
-                  setChrome(false);
-                  setStudioActive(false);
-                  setDictMode((d) => !d);
+                  setTocTab("search");
+                  setPanel("toc");
                 }}
-                className={`grid size-10 shrink-0 place-items-center rounded-full transition-[background-color,transform] duration-150 active:scale-90 ${
-                  dictMode ? "bg-lemon text-on-lemon" : ""
-                }`}
-                aria-label={dictMode ? "Exit tap-to-define mode" : "Tap any word for meaning"}
-                title={dictMode ? "Exit tap-to-define mode" : "Tap any word for meaning (or Option+click)"}
-                aria-pressed={dictMode}
+                className="grid size-10 shrink-0 place-items-center rounded-full transition-transform duration-150 active:scale-90"
+                aria-label="Search in book"
+                title="Search in book"
               >
-                <BookAIcon className="size-4.5" />
-              </button>
-              <button
-                onClick={() => {
-                  haptic("tap");
-                  viewRef.current?.deselect();
-                  setSelection(null);
-                  setChrome(false);
-                  setDictMode(false);
-                  setStudioActive((a) => !a);
-                }}
-                className={`grid size-10 shrink-0 place-items-center rounded-full transition-[background-color,transform] duration-150 active:scale-90 ${
-                  studioActive ? "bg-lemon text-on-lemon" : ""
-                }`}
-                aria-label={studioActive ? "Finish annotating" : "Doodle, highlight & sticky notes"}
-                title="Doodle, highlight & sticky notes"
-                aria-pressed={studioActive}
-              >
-                <PenToolIcon className="size-4.5" />
+                <SearchIcon className="size-4.5" />
               </button>
               <button
                 onClick={toggleBookmark}
@@ -1974,14 +1963,14 @@ function Reader() {
                 >
                   <CloudOffIcon className="size-3.5" /> Offline
                 </span>
-              ) : partnerHere ? (
+              ) : partner && partnerHere ? (
                 <button
                   onClick={() => setPanel("live")}
                   className="flex h-9 shrink-0 items-center gap-1.5 rounded-full bg-lemon px-3.5 text-xs font-semibold text-on-lemon"
                 >
                   <span className="size-2 rounded-full bg-leaf" /> Live
                 </button>
-              ) : (
+              ) : partner ? (
                 <button
                   onClick={async () => {
                     haptic("tap");
@@ -1991,7 +1980,7 @@ function Reader() {
                 >
                   Read with me?
                 </button>
-              )}
+              ) : null}
             </div>
           </header>
 
@@ -2028,7 +2017,7 @@ function Reader() {
               <ProgressTrack
                 me={{ color: me.color, fraction: loc?.fraction ?? 0 }}
                 partner={
-                  partnerPos
+                  partner && partnerPos
                     ? { color: partner.color, fraction: partnerPos.fraction, name: partner.name }
                     : null
                 }
@@ -2041,7 +2030,7 @@ function Reader() {
                 onPartner={() => partnerPos && jumpTo(partnerPos.cfi)}
                 muted={theme.muted}
               />
-              <div className="mt-2 grid grid-cols-5 text-[10.5px]">
+              <div className={`mt-2 grid text-[10.5px] ${partner ? "grid-cols-5" : "grid-cols-4"}`}>
                 <ChromeButton icon={ListIcon} label="Contents" onClick={() => setPanel("toc")} />
                 <ChromeButton
                   icon={MessageSquareQuoteIcon}
@@ -2057,12 +2046,14 @@ function Reader() {
                     setStudioActive(true);
                   }}
                 />
-                <ChromeButton
-                  icon={LocateFixedIcon}
-                  label={`To ${partner.name}`}
-                  disabled={!partnerPos}
-                  onClick={() => partnerPos && jumpTo(partnerPos.cfi)}
-                />
+                {partner && (
+                  <ChromeButton
+                    icon={LocateFixedIcon}
+                    label={`To ${partner.name}`}
+                    disabled={!partnerPos}
+                    onClick={() => partnerPos && jumpTo(partnerPos.cfi)}
+                  />
+                )}
                 <ChromeButton icon={ALargeSmallIcon} label="Text" onClick={() => setPanel("type")} />
               </div>
             </div>
@@ -2079,8 +2070,8 @@ function Reader() {
         chapterTimeLabel={chapterTimeLabel}
         greeting={formatAbsenceGreeting(recapGapMs, ritualGoal)}
         anchor={memoryAnchor}
-        waitingCount={waitingPartner.count}
-        partnerName={partner.name}
+        waitingCount={partner ? waitingPartner.count : 0}
+        partnerName={partner?.name}
         meColor={me.color}
         glassClass={g}
         fg={theme.fg}
@@ -2324,7 +2315,7 @@ function Reader() {
             const pinnedFraction = draftStickyPos.fraction;
             setDraftStickyPos(null);
             const partnerFrac = partnerPosRef.current?.fraction;
-            if (partnerFrac !== undefined && pinnedFraction > partnerFrac + SPOILER_SLACK) {
+            if (partner && partnerFrac !== undefined && pinnedFraction > partnerFrac + SPOILER_SLACK) {
               toast(`Sticky locked until ${partner.name} reaches ${pct(pinnedFraction)}`);
             } else {
               toast("Sticky note pinned");
@@ -2558,7 +2549,7 @@ function Reader() {
               );
             })}
         </div>
-        {lockedCount > 0 && (
+        {lockedCount > 0 && partner && (
           <p className="mt-4 flex items-center justify-center gap-1.5 rounded-2xl bg-lemon/20 p-3 text-center text-sm">
             <LockIcon className="size-3.5 shrink-0" /> {lockedCount} more from {partner.name} ahead
           </p>
@@ -2835,20 +2826,20 @@ function Reader() {
             </div>
           </div>
 
-          {/* Page turn transition */}
+          {/* Reading flow (Pages vs Scroll) & Page turn transition */}
           <div className="space-y-2">
-            <p className="text-xs font-medium opacity-60">Page transition</p>
-            <div className="grid grid-cols-3 gap-2 text-xs font-medium">
-              {PAGE_TRANSITIONS.map((tr) => {
-                const selected = (prefs.transition ?? "slide") === tr.id;
+            <p className="text-xs font-medium opacity-60">Reading flow</p>
+            <div className="grid grid-cols-2 gap-2 text-xs font-medium">
+              {READING_FLOWS.map((fl) => {
+                const selected = (prefs.flow ?? "paginated") === fl.id;
                 return (
                   <button
-                    key={tr.id}
+                    key={fl.id}
                     type="button"
                     aria-pressed={selected}
                     onClick={() => {
                       haptic("tick");
-                      setPrefs({ transition: tr.id });
+                      setPrefs({ flow: fl.id });
                     }}
                     className="rounded-2xl py-2.5 transition-transform duration-150 active:scale-95"
                     style={{
@@ -2856,12 +2847,41 @@ function Reader() {
                       boxShadow: optionOutlineShadow(selected),
                     }}
                   >
-                    {tr.label}
+                    {fl.label}
                   </button>
                 );
               })}
             </div>
           </div>
+
+          {(prefs.flow ?? "paginated") === "paginated" && (
+            <div className="space-y-2">
+              <p className="text-xs font-medium opacity-60">Page transition</p>
+              <div className="grid grid-cols-3 gap-2 text-xs font-medium">
+                {PAGE_TRANSITIONS.map((tr) => {
+                  const selected = (prefs.transition ?? "slide") === tr.id;
+                  return (
+                    <button
+                      key={tr.id}
+                      type="button"
+                      aria-pressed={selected}
+                      onClick={() => {
+                        haptic("tick");
+                        setPrefs({ transition: tr.id });
+                      }}
+                      className="rounded-2xl py-2.5 transition-transform duration-150 active:scale-95"
+                      style={{
+                        background: "rgba(127,127,127,.12)",
+                        boxShadow: optionOutlineShadow(selected),
+                      }}
+                    >
+                      {tr.label}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          )}
 
           {/* Line focus reading ruler */}
           <div className="space-y-2">
@@ -2954,47 +2974,49 @@ function Reader() {
         </div>
       </Sheet>
 
-      <Sheet
-        open={panel === "live"}
-        onClose={() => setPanel(null)}
-        title={`Reading with ${partner.name}`}
-        tone={prefs.theme === "night" ? "dark" : "light"}
-      >
-        {partnerHere && (
-          <div className="space-y-3">
-            <QuickReactStrip
-              label={`Toss a live spark to ${partner.name}`}
-              onReact={(emoji) => {
-                tossReaction(emoji);
-                setPanel(null);
-              }}
-            />
-            <button
-              onClick={() => partnerPos && jumpTo(partnerPos.cfi)}
-              className="w-full rounded-2xl bg-lemon px-4 py-3.5 text-left font-semibold text-on-lemon transition-transform duration-150 active:scale-[0.98]"
-            >
-              Go to {partner.name}’s page
-            </button>
-            <button
-              disabled={partnerFollowingMe}
-              onClick={() => {
-                setFollowing((f) => !f);
-                setPanel(null);
-                if (!following && partnerPos) viewRef.current?.goTo(partnerPos.cfi);
-              }}
-              className="w-full rounded-2xl px-4 py-3.5 text-left font-semibold transition-transform duration-150 active:scale-[0.98] disabled:opacity-50"
-              style={{ background: "rgba(127,127,127,.12)" }}
-            >
-              {following
-                ? "Stop following"
-                : `Follow ${partner.name}’s page turns`}
-              {partnerFollowingMe && (
-                <span className="block text-xs font-normal opacity-70">{partner.name} is following you</span>
-              )}
-            </button>
-          </div>
-        )}
-      </Sheet>
+      {partner && (
+        <Sheet
+          open={panel === "live"}
+          onClose={() => setPanel(null)}
+          title={`Reading with ${partner.name}`}
+          tone={prefs.theme === "night" ? "dark" : "light"}
+        >
+          {partnerHere && (
+            <div className="space-y-3">
+              <QuickReactStrip
+                label={`Toss a live spark to ${partner.name}`}
+                onReact={(emoji) => {
+                  tossReaction(emoji);
+                  setPanel(null);
+                }}
+              />
+              <button
+                onClick={() => partnerPos && jumpTo(partnerPos.cfi)}
+                className="w-full rounded-2xl bg-lemon px-4 py-3.5 text-left font-semibold text-on-lemon transition-transform duration-150 active:scale-[0.98]"
+              >
+                Go to {partner.name}’s page
+              </button>
+              <button
+                disabled={partnerFollowingMe}
+                onClick={() => {
+                  setFollowing((f) => !f);
+                  setPanel(null);
+                  if (!following && partnerPos) viewRef.current?.goTo(partnerPos.cfi);
+                }}
+                className="w-full rounded-2xl px-4 py-3.5 text-left font-semibold transition-transform duration-150 active:scale-[0.98] disabled:opacity-50"
+                style={{ background: "rgba(127,127,127,.12)" }}
+              >
+                {following
+                  ? "Stop following"
+                  : `Follow ${partner.name}’s page turns`}
+                {partnerFollowingMe && (
+                  <span className="block text-xs font-normal opacity-70">{partner.name} is following you</span>
+                )}
+              </button>
+            </div>
+          )}
+        </Sheet>
+      )}
     </div>
   );
 }

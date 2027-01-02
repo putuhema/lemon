@@ -29,7 +29,7 @@ export const PreviouslyCard = memo(function PreviouslyCard({
   greeting: string;
   anchor: MemoryAnchor | null;
   waitingCount: number;
-  partnerName: string;
+  partnerName?: string;
   meColor: string;
   glassClass: string;
   fg: string;

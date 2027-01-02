@@ -90,11 +90,18 @@ export type Streak = {
 };
 
 /**
- * Work out the shared streak from both readers' days.
- * You may live in different time zones, so your partner's day counts for your "today"
- * if they read on that date or on the day after (they're already in tomorrow).
+ * Work out the reading streak from reading days.
+ * When `partnerId` is provided, counts days you both read (with timezone grace for tomorrow).
+ * When `partnerId` is omitted/null, computes your personal solo streak.
  */
-export function computeStreak(rows: DayRow[], meId: string, partnerId: string, today = localDay()): Streak {
+export function computeStreak(
+  rows: DayRow[],
+  meId: string,
+  partnerId?: string | null,
+  today = localDay(),
+): Streak {
+  const solo = !partnerId;
+  const reqMask = solo ? 1 : 3;
   const todayEpoch = dayToEpochDay(today);
 
   // Fast path: encode both readers' days into a tiny L1-cache-resident Uint8Array bitset
@@ -115,7 +122,7 @@ export function computeStreak(rows: DayRow[], meId: string, partnerId: string, t
     if (r.pages < PAGES_PER_DAY) continue;
     let bit = 0;
     if (r.reader_id === meId) bit = 1;
-    else if (r.reader_id === partnerId) bit = 2;
+    else if (!solo && r.reader_id === partnerId) bit = 2;
     else continue;
 
     const e = dayToEpochDay(r.day);
@@ -133,7 +140,7 @@ export function computeStreak(rows: DayRow[], meId: string, partnerId: string, t
 
   const todayIdx = WINDOW_BACK;
   // Partner reading tomorrow (different timezone) counts for today
-  if ((bits[todayIdx + 1] & 2) !== 0) {
+  if (!solo && (bits[todayIdx + 1] & 2) !== 0) {
     bits[todayIdx] |= 2;
     if (todayIdx < minIdx) minIdx = todayIdx;
     if (todayIdx > maxIdx) maxIdx = todayIdx;
@@ -144,6 +151,7 @@ export function computeStreak(rows: DayRow[], meId: string, partnerId: string, t
     return idx >= 0 && idx < span ? (bits[idx] & 1) !== 0 : overflowMine?.has(e) === true;
   };
   const hasPartner = (e: number) => {
+    if (solo) return true;
     const idx = e - base;
     return idx >= 0 && idx < span ? (bits[idx] & 2) !== 0 : overflowTheirs?.has(e) === true;
   };
@@ -152,22 +160,22 @@ export function computeStreak(rows: DayRow[], meId: string, partnerId: string, t
   let current = 0;
   let best = 0;
   if (fast) {
-    let cursor = (bits[todayIdx] & 3) === 3 ? todayIdx : todayIdx - 1;
-    while (cursor >= 0 && (bits[cursor] & 3) === 3) { current++; cursor--; }
+    let cursor = (bits[todayIdx] & reqMask) === reqMask ? todayIdx : todayIdx - 1;
+    while (cursor >= 0 && (bits[cursor] & reqMask) === reqMask) { current++; cursor--; }
     let run = 0;
     for (let idx = minIdx; idx <= maxIdx; idx++) {
-      if ((bits[idx] & 3) === 3) { if (++run > best) best = run; } else run = 0;
+      if ((bits[idx] & reqMask) === reqMask) { if (++run > best) best = run; } else run = 0;
     }
   } else {
     let cursor = hasMe(todayEpoch) && hasPartner(todayEpoch) ? todayEpoch : todayEpoch - 1;
     while (hasMe(cursor) && hasPartner(cursor)) { current++; cursor--; }
-    const shared: number[] = [];
-    for (let idx = minIdx; idx <= maxIdx; idx++) if ((bits[idx] & 3) === 3) shared.push(base + idx);
-    if (overflowMine) for (const e of overflowMine) if (hasPartner(e)) shared.push(e);
-    shared.sort((a, b) => a - b);
+    const counted: number[] = [];
+    for (let idx = minIdx; idx <= maxIdx; idx++) if ((bits[idx] & reqMask) === reqMask) counted.push(base + idx);
+    if (overflowMine) for (const e of overflowMine) if (hasPartner(e)) counted.push(e);
+    counted.sort((a, b) => a - b);
     let run = 0, prev = NaN;
-    for (let i = 0; i < shared.length; i++) {
-      const e = shared[i];
+    for (let i = 0; i < counted.length; i++) {
+      const e = counted[i];
       run = e === prev + 1 ? run + 1 : 1;
       if (run > best) best = run;
       prev = e;

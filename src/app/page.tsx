@@ -12,7 +12,7 @@ import { RightNow } from "@/components/RightNow";
 import { MomentFromUs } from "@/components/MomentFromUs";
 import { AppNav } from "@/components/AppNav";
 
-/** Home: the note on the fridge, your current book & daily rhythm, your partner right now, this month's reading, and a moment from before. */
+/** Home: your current book & daily rhythm first, then this month's reading and a daily memory. Partner widgets layer in when paired. */
 export default function Home() {
   const { ready, me, partner, notMember } = useLemon();
   const offline = useOffline();
@@ -29,19 +29,23 @@ export default function Home() {
       )}
 
       <div className="pt-2">
-        <FridgeNote />
-      </div>
-
-      <div className="mt-4">
         <ComebackCard />
       </div>
 
-      <div className="mt-4">
-        <RightNow />
-      </div>
+      {partner && (
+        <div className="mt-4">
+          <FridgeNote />
+        </div>
+      )}
+
+      {partner && (
+        <div className="mt-4">
+          <RightNow />
+        </div>
+      )}
 
       <div className="mt-4">
-        {streak && partner ? (
+        {streak ? (
           <MonthCalendar streak={streak} me={me} partner={partner} />
         ) : (
           <div className="h-[430px] animate-pulse rounded-3xl bg-ink/5" />

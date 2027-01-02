@@ -28,8 +28,8 @@ export async function logPages(pages: number): Promise<number | null> {
   return data as number;
 }
 
-/** The couple's streak, kept up to date live. */
-export function useStreak(meId: string | undefined, partnerId: string | undefined) {
+/** The reading streak (solo when no partner, shared when paired), kept up to date live. */
+export function useStreak(meId: string | undefined, partnerId?: string | null) {
   const [rows, setRows] = useState<DayRow[] | null>(null);
   const [today, setToday] = useState(() => localDay());
 
@@ -42,7 +42,7 @@ export function useStreak(meId: string | undefined, partnerId: string | undefine
   }, []);
 
   useEffect(() => {
-    if (!meId || !partnerId) return;
+    if (!meId) return;
     // eslint-disable-next-line react-hooks/set-state-in-effect -- loading data from Supabase
     load();
     const ch = supabase
@@ -56,10 +56,10 @@ export function useStreak(meId: string | undefined, partnerId: string | undefine
       supabase.removeChannel(ch);
       document.removeEventListener("visibilitychange", onVisible);
     };
-  }, [meId, partnerId, load]);
+  }, [meId, load]);
 
   return useMemo(
-    () => (rows && meId && partnerId ? computeStreak(rows, meId, partnerId, today) : null),
+    () => (rows && meId ? computeStreak(rows, meId, partnerId ?? null, today) : null),
     [rows, meId, partnerId, today],
   );
 }
