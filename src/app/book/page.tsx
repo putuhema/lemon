@@ -53,11 +53,11 @@ function OurBook() {
     })();
   }, [id, me]);
 
-  if (!me || !partner || !data) return <main className="min-h-dvh bg-cream" />;
+  if (!me || !data) return <main className="min-h-dvh bg-cream" />;
 
   const { book, cover, progress, replies } = data;
   const mine = progress.find((p) => p.reader_id === me.id);
-  const theirs = progress.find((p) => p.reader_id === partner.id);
+  const theirs = partner ? progress.find((p) => p.reader_id === partner.id) : undefined;
   // No spoilers: their notes only count up to where you've read.
   const seen = Math.max(mine?.max_fraction ?? 0, mine?.fraction ?? 0) + 0.003;
   const anns = data.anns.filter((a) => a.reader_id === me.id || a.fraction <= seen);
@@ -70,8 +70,12 @@ function OurBook() {
     if (a.note) notesCount++;
     visibleReplyTotal += replyCount(a.id);
   }
-  const bothDone = !!(mine?.finished_at && theirs?.finished_at);
-  const finishedOn = bothDone ? [mine!.finished_at!, theirs!.finished_at!].sort().at(-1)! : null;
+  const done = partner ? !!(mine?.finished_at && theirs?.finished_at) : !!mine?.finished_at;
+  const finishedOn = done
+    ? partner
+      ? [mine!.finished_at!, theirs!.finished_at!].sort().at(-1)!
+      : mine!.finished_at!
+    : null;
   const days = finishedOn
     ? Math.max(1, Math.round((new Date(finishedOn).getTime() - new Date(book.created_at).getTime()) / 86400000))
     : null;
@@ -88,7 +92,7 @@ function OurBook() {
         <Link href="/reading" className="-ml-1.5 grid size-10 place-items-center rounded-full" aria-label="Back">
           <ChevronLeftIcon className="size-5" />
         </Link>
-        <h1 className="mr-auto font-serif text-lg font-semibold">Our book</h1>
+        <h1 className="mr-auto font-serif text-lg font-semibold">{partner ? "Our book" : "Book keepsake"}</h1>
         <Link
           href={`/read?b=${book.id}`}
           className="flex h-9 items-center gap-1.5 rounded-full bg-lemon px-3.5 text-sm font-semibold text-on-lemon transition-[transform,filter] duration-150 ease-out hover:brightness-[0.97] active:scale-95"
@@ -106,43 +110,49 @@ function OurBook() {
           </div>
         )}
         <div className="-mt-6 flex items-end gap-1">
-          <BotHead color={me.color} size={56} mood={bothDone ? "happy" : "reading"} bob={bothDone} label={me.name} />
-          <BotHead color={partner.color} size={56} mood={bothDone ? "love" : "reading"} bob={bothDone} label={partner.name} />
+          <BotHead color={me.color} size={56} mood={done ? "happy" : "reading"} bob={done} label={me.name} />
+          {partner && (
+            <BotHead color={partner.color} size={56} mood={done ? "love" : "reading"} bob={done} label={partner.name} />
+          )}
         </div>
         <h2 className="mt-3 max-w-full font-serif text-2xl font-semibold leading-tight text-balance break-words [overflow-wrap:anywhere]">{book.title}</h2>
         {book.author && <p className="max-w-full truncate text-sm text-muted">{book.author}</p>}
         <p className="mt-3 rounded-full bg-paper px-4 py-1.5 text-sm ring-1 ring-ink/5">
-          {bothDone ? `Finished together · ${day(finishedOn!)} · ${days} ${days === 1 ? "day" : "days"}` : `Started ${day(book.created_at)}`}
+          {done
+            ? `${partner ? "Finished together" : "Finished"} · ${day(finishedOn!)} · ${days} ${days === 1 ? "day" : "days"}`
+            : `Started ${day(book.created_at)}`}
         </p>
       </section>
 
-      {!bothDone && (
+      {!done && (
         <section className="mt-6 space-y-2.5 rounded-3xl bg-paper p-4 ring-1 ring-ink/5">
-          {[
+          {([
             [me, mine],
-            [partner, theirs],
-          ].map(([r, p]) => {
-            const reader = r as typeof me;
-            const prog = p as Progress | undefined;
-            return (
-              <div key={reader.id} className="flex items-center gap-2.5">
-                <BotHead color={reader.color} size={28} mood={prog?.finished_at ? "happy" : "reading"} />
-                <div className="h-2 flex-1 overflow-hidden rounded-full bg-ink/8">
-                  <div className="h-full rounded-full" style={{ width: pct(prog?.fraction), background: reader.color }} />
-                </div>
-                <span className="w-10 text-right text-xs tabular-nums text-muted">{prog?.finished_at ? "✓" : pct(prog?.fraction)}</span>
+            ...(partner ? [[partner, theirs]] : []),
+          ] as Array<[typeof me, Progress | undefined]>).map(([reader, prog]) => (
+            <div key={reader.id} className="flex items-center gap-2.5">
+              <BotHead color={reader.color} size={28} mood={prog?.finished_at ? "happy" : "reading"} />
+              <div className="h-2 flex-1 overflow-hidden rounded-full bg-ink/8">
+                <div className="h-full rounded-full" style={{ width: pct(prog?.fraction), background: reader.color }} />
               </div>
-            );
-          })}
+              <span className="w-10 text-right text-xs tabular-nums text-muted">{prog?.finished_at ? "✓" : pct(prog?.fraction)}</span>
+            </div>
+          ))}
         </section>
       )}
 
-      <section className="mt-3 grid grid-cols-3 gap-2 text-center">
-        {[
-          ["Notes", notesCount],
-          ["Highlights", anns.length],
-          ["Replies", visibleReplyTotal],
-        ].map(([label, n]) => (
+      <section className={`mt-3 grid gap-2 text-center ${partner ? "grid-cols-3" : "grid-cols-2"}`}>
+        {(partner
+          ? [
+              ["Notes", notesCount],
+              ["Highlights", anns.length],
+              ["Replies", visibleReplyTotal],
+            ]
+          : [
+              ["Notes", notesCount],
+              ["Highlights", anns.length],
+            ]
+        ).map(([label, n]) => (
           <div key={label} className="min-w-0 rounded-2xl bg-paper px-2 py-3 ring-1 ring-ink/5">
             <p className="truncate font-serif text-2xl font-semibold tabular-nums">{n}</p>
             <p className="truncate text-xs text-muted">{label}</p>
@@ -152,7 +162,7 @@ function OurBook() {
 
       {moments.length > 0 && (
         <section className="mt-8">
-          <h3 className="mb-3 font-serif text-lg font-semibold">Our moments</h3>
+          <h3 className="mb-3 font-serif text-lg font-semibold">{partner ? "Our moments" : "Saved moments"}</h3>
           <div className="space-y-3">
             {moments.map((a) => (
               <Link

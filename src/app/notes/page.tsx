@@ -17,6 +17,7 @@ import {
   PlusIcon,
   QuoteIcon,
   SearchIcon,
+  SparklesIcon,
   StickyNoteIcon,
   Trash2Icon,
   TypeIcon,
@@ -67,6 +68,7 @@ import { DoodlePad, DoodleSvg } from "@/components/DoodleCanvas";
 import { NotMember, Splash } from "@/components/Gate";
 import { Sheet } from "@/components/Sheet";
 import { StickyBody, StickyNoteCard, StickyNoteEditor } from "@/components/StickyNoteCard";
+import { VocabReviewSheet } from "@/components/VocabReviewSheet";
 
 type NotesTab = "notebook" | "stickies" | "highlights" | "words";
 
@@ -122,6 +124,7 @@ function NotesHub() {
   const [vocabStatusFilter, setVocabStatusFilter] = useState<VocabStatus | "all">("all");
   const [lookupInput, setLookupInput] = useState("");
   const [dictTarget, setDictTarget] = useState<DictionaryTarget | null>(null);
+  const [reviewOpen, setReviewOpen] = useState(false);
 
   // Editors
   const [editingNote, setEditingNote] = useState<NotebookNote | null>(null);
@@ -744,17 +747,29 @@ function NotesHub() {
               })}
             </div>
             {filteredVocab.length > 0 && (
-              <button
-                type="button"
-                onClick={() => {
-                  navigator.clipboard?.writeText(formatVocabAsMarkdown(filteredVocab));
-                  haptic("success");
-                  toast("Copied learned words as Markdown");
-                }}
-                className="inline-flex items-center gap-1 rounded-full bg-ink/5 px-3 py-1 text-xs font-semibold text-muted hover:text-ink active:scale-95"
-              >
-                <CopyIcon className="size-3.5" /> Export
-              </button>
+              <div className="flex items-center gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => {
+                    haptic("tap");
+                    setReviewOpen(true);
+                  }}
+                  className="inline-flex items-center gap-1 rounded-full bg-lemon px-3 py-1 text-xs font-semibold text-on-lemon active:scale-95"
+                >
+                  <SparklesIcon className="size-3.5" /> Review
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    navigator.clipboard?.writeText(formatVocabAsMarkdown(filteredVocab));
+                    haptic("success");
+                    toast("Copied learned words as Markdown");
+                  }}
+                  className="inline-flex items-center gap-1 rounded-full bg-ink/5 px-3 py-1 text-xs font-semibold text-muted hover:text-ink active:scale-95"
+                >
+                  <CopyIcon className="size-3.5" /> Export
+                </button>
+              </div>
             )}
           </div>
 
@@ -922,6 +937,26 @@ function NotesHub() {
           setVocabWords((all) => all.filter((x) => x.id !== removedId));
         }}
         onToast={toast}
+      />
+
+      {/* Vocab flashcard review deck */}
+      <VocabReviewSheet
+        open={reviewOpen}
+        words={filteredVocab}
+        meId={me.id}
+        bookTitleOf={(w) =>
+          w.book_id
+            ? (bookById.get(w.book_id)?.title ?? null)
+            : w.paper_id
+              ? (paperById.get(w.paper_id)?.title ?? null)
+              : null
+        }
+        dark={dark}
+        onStatusChange={async (w, next) => {
+          const updated = await updateVocabWord(w.id, { status: next });
+          setVocabWords((all) => all.map((x) => (x.id === updated.id ? updated : x)));
+        }}
+        onClose={() => setReviewOpen(false)}
       />
 
       {/* Rich Notebook Note Editor Sheet */}

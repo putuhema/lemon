@@ -2,9 +2,11 @@
 
 import Link from "next/link";
 import { useEffect, useState } from "react";
+import { ShuffleIcon } from "lucide-react";
 import { useLemon } from "@/lib/lemon";
 import { supabase } from "@/lib/supabase";
 import { localDay } from "@/lib/streak";
+import { haptic } from "@/lib/haptics";
 import { BotHead } from "./BotHead";
 
 type Row = {
@@ -33,6 +35,8 @@ function hash(s: string) {
 /** One of your highlights or notes from before, a different one each day. */
 export function MomentFromUs() {
   const { me, partner, colorOf, nameOf } = useLemon();
+  const [pool, setPool] = useState<Row[]>([]);
+  const [pickIdx, setPickIdx] = useState(0);
   const [moment, setMoment] = useState<Moment | null | undefined>(undefined);
 
   useEffect(() => {
@@ -50,22 +54,37 @@ export function MomentFromUs() {
       const bookMax = new Map((bp.data ?? []).map((r) => [r.book_id as string, r.max_fraction as number]));
       const paperMax = new Map((pp.data ?? []).map((r) => [r.paper_id as string, r.max_fraction as number]));
       // Yours, plus theirs from parts you've already read (no spoilers)
-      const pool = ((a.data ?? []) as Row[]).filter((r) => {
+      const eligible = ((a.data ?? []) as Row[]).filter((r) => {
         if (r.reader_id === me.id) return true;
         if (r.book_id) return r.fraction <= (bookMax.get(r.book_id) ?? 0) + SLACK.book;
         if (r.paper_id) return r.fraction <= (paperMax.get(r.paper_id) ?? 0) + SLACK.paper;
         return false;
       });
-      if (!pool.length) {
-        if (!cancelled) setMoment(null);
+      if (!eligible.length) {
+        if (!cancelled) {
+          setPool([]);
+          setMoment(null);
+        }
         return;
       }
       // Notes and reactions say more than a bare highlight, so pick from those when there are some
-      const rich = pool.filter((r) => r.note || r.emoji);
-      const from = rich.length >= 3 ? rich : pool;
-      // Picked by the date, so you both get the same one (when it isn't a spoiler for either of you)
-      const pick = from[hash(localDay()) % from.length];
+      const rich = eligible.filter((r) => r.note || r.emoji);
+      const from = rich.length >= 3 ? rich : eligible;
+      if (!cancelled) {
+        setPool(from);
+        setPickIdx(hash(localDay()) % from.length);
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [me]);
 
+  useEffect(() => {
+    if (!pool.length) return;
+    let cancelled = false;
+    const pick = pool[pickIdx % pool.length];
+    (async () => {
       const { data: source } = pick.book_id
         ? await supabase.from("books").select("title").eq("id", pick.book_id).maybeSingle()
         : await supabase.from("papers").select("title").eq("id", pick.paper_id!).maybeSingle();
@@ -78,7 +97,7 @@ export function MomentFromUs() {
     return () => {
       cancelled = true;
     };
-  }, [me]);
+  }, [pool, pickIdx]);
 
   if (!me) return null;
   if (moment === undefined) return <div className="h-[156px] animate-pulse rounded-3xl bg-ink/5" />;
@@ -99,25 +118,42 @@ export function MomentFromUs() {
 
   const mine = moment.reader_id === me.id;
   return (
-    <Link href={moment.href} className="block rounded-3xl bg-paper p-5 ring-1 ring-ink/5 transition-transform active:scale-[0.98]">
-      <p className="text-xs font-medium tracking-wide text-muted uppercase">{heading}</p>
-      <blockquote
-        className="mt-3 border-l-4 pl-3 font-serif text-[17px] leading-relaxed italic line-clamp-5 break-words [overflow-wrap:anywhere]"
-        style={{ borderColor: colorOf(moment.reader_id) }}
-      >
-        “{moment.quote}”
-      </blockquote>
-      {moment.note && (
-        <p className="mt-3 line-clamp-4 text-[15px] leading-snug break-words [overflow-wrap:anywhere]">{moment.note}</p>
-      )}
-      <div className="mt-4 flex items-center gap-2 text-xs text-muted">
-        <BotHead color={colorOf(moment.reader_id)} size={22} mood={mine ? "idle" : "love"} />
-        <span className="min-w-0 truncate">
-          {mine ? "You" : nameOf(moment.reader_id)}
-          {moment.emoji ? ` ${moment.emoji}` : ""}
-          {moment.title ? ` · ${moment.title}` : ""}
-        </span>
+    <section className="rounded-3xl bg-paper p-5 ring-1 ring-ink/5">
+      <div className="flex items-center justify-between gap-2">
+        <p className="text-xs font-medium tracking-wide text-muted uppercase">{heading}</p>
+        {pool.length > 1 && (
+          <button
+            type="button"
+            onClick={() => {
+              haptic("tick");
+              setPickIdx((i) => (i + 1) % pool.length);
+            }}
+            aria-label="Show another saved moment"
+            className="inline-flex items-center gap-1 rounded-full bg-ink/5 px-2.5 py-1 text-[11px] font-medium text-muted transition-[color,transform] duration-150 hover:text-ink active:scale-95"
+          >
+            <ShuffleIcon className="size-3" /> Another
+          </button>
+        )}
       </div>
-    </Link>
+      <Link href={moment.href} className="mt-3 block transition-transform active:scale-[0.99]">
+        <blockquote
+          className="border-l-4 pl-3 font-serif text-[17px] leading-relaxed italic line-clamp-5 break-words [overflow-wrap:anywhere]"
+          style={{ borderColor: colorOf(moment.reader_id) }}
+        >
+          “{moment.quote}”
+        </blockquote>
+        {moment.note && (
+          <p className="mt-3 line-clamp-4 text-[15px] leading-snug break-words [overflow-wrap:anywhere]">{moment.note}</p>
+        )}
+        <div className="mt-4 flex items-center gap-2 text-xs text-muted">
+          <BotHead color={colorOf(moment.reader_id)} size={22} mood={mine ? "idle" : "love"} />
+          <span className="min-w-0 truncate">
+            {mine ? "You" : nameOf(moment.reader_id)}
+            {moment.emoji ? ` ${moment.emoji}` : ""}
+            {moment.title ? ` · ${moment.title}` : ""}
+          </span>
+        </div>
+      </Link>
+    </section>
   );
 }

@@ -997,15 +997,13 @@ function PaperReader({ id, join, noteId }: { id: string; join: boolean; noteId: 
         )}
       </Sheet>
 
-      {partner && (
-        <QuoteCard
-          annotation={cardFor}
-          book={paper ? { title: paper.title, author: paper.byline ?? paper.source } : null}
-          me={me}
-          partner={partner}
-          onClose={() => setCardFor(null)}
-        />
-      )}
+      <QuoteCard
+        annotation={cardFor}
+        book={paper ? { title: paper.title, author: paper.byline ?? paper.source } : null}
+        me={me}
+        partner={partner}
+        onClose={() => setCardFor(null)}
+      />
 
       {/* Upgraded Notes & Stickies Drawer */}
       <Sheet
