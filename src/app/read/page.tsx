@@ -153,6 +153,8 @@ import {
 import { extractContextFromRange, extractLookupWord, extractWordAtPoint, isLookupCandidate } from "@/lib/dictionary";
 import { DictionarySheet, type DictionaryTarget } from "@/components/DictionarySheet";
 import { LineFocusOverlay } from "@/components/LineFocusOverlay";
+import { ListenPlayer } from "@/components/ListenPlayer";
+import { extractChapterSpans, type SpokenSpan } from "@/lib/listenSync";
 import { playPageTransition, playPageTurnShadow } from "@/components/PageTransition";
 import { LemonMark } from "@/components/LemonMark";
 import { AnnotationThread, HighlightActionBar, NoteComposer } from "@/components/Notes";
@@ -220,6 +222,23 @@ function findStoryStart(toc: TocItem[], bookTitle = ""): string | undefined {
     const label = (it.label ?? "").trim();
     return (it.href && !FRONT_MATTER.test(label) && !(title && squash(label) === title));
   })?.href;
+}
+
+/** Extract text from a specific DOM range (current visible page or selection) to the end of the chapter. */
+function extractChapterTextFrom(doc: Document | undefined, startRange?: Range | null): string {
+  if (!doc?.body) return "";
+  if (startRange && startRange.startContainer?.ownerDocument === doc) {
+    try {
+      const r = doc.createRange();
+      r.setStart(startRange.startContainer, startRange.startOffset);
+      r.setEnd(doc.body, doc.body.childNodes.length);
+      const sliced = r.toString().trim();
+      if (sliced) return sliced;
+    } catch {
+      /* fall back to full section text */
+    }
+  }
+  return (doc.body.innerText || doc.body.textContent || "").trim();
 }
 
 /** Is this spot (a CFI) on the page you're looking at? */
@@ -315,6 +334,15 @@ function Reader() {
   const lastSwipeAtRef = useRef(0);
   const [dictMode, setDictMode] = useState(false);
   const [dictTarget, setDictTarget] = useState<DictionaryTarget | null>(null);
+  const [listenOpen, setListenOpen] = useState(false);
+  const [listenSpans, setListenSpans] = useState<SpokenSpan[]>([]);
+  const [listenSession, setListenSession] = useState(0);
+  const listenOpenRef = useRef(false);
+  const listenSpansRef = useRef<SpokenSpan[]>([]);
+  const ttsCfiRef = useRef<string | null>(null);
+  const ttsNavigatingRef = useRef(false);
+  const manualTurnSyncTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const listenSentences = useMemo(() => listenSpans.map((s) => s.text), [listenSpans]);
   const dictModeRef = useRef(false);
   useEffect(() => {
     dictModeRef.current = dictMode;
@@ -547,6 +575,8 @@ function Reader() {
     partnerRef.current = partner;
     toastRef.current = toast;
     colorOfRef.current = colorOf;
+    listenOpenRef.current = listenOpen;
+    listenSpansRef.current = listenSpans;
     modalOpenRef.current =
       panel !== null ||
       composer ||
@@ -639,6 +669,51 @@ function Reader() {
       updated_at: new Date().toISOString(),
     });
   }, [id, onPagesLogged]);
+
+  const clearTtsHighlight = useCallback(() => {
+    const prev = ttsCfiRef.current;
+    ttsCfiRef.current = null;
+    if (prev && !byCfiRef.current.has(prev)) {
+      viewRef.current?.deleteAnnotation?.({ value: prev }).catch?.(() => {});
+    }
+  }, []);
+
+  const startListenFrom = useCallback(
+    (startRange?: Range | null, fallbackText = false): boolean => {
+      const view = viewRef.current;
+      const content = view?.renderer?.getContents?.()?.[0] as { doc?: Document; index?: number } | undefined;
+      const doc = content?.doc;
+      const sectionIndex = typeof content?.index === "number" ? content.index : (view?.lastLocation?.index ?? 0);
+      const targetRange = startRange ?? (view?.lastLocation?.range as Range | undefined) ?? null;
+      const spans = extractChapterSpans(view, doc, sectionIndex, targetRange);
+      if (spans.length === 0) {
+        if (!fallbackText) return false;
+        const plain = extractChapterTextFrom(doc, targetRange);
+        if (!plain) return false;
+        setListenSpans([{ text: plain, cfi: locRef.current?.cfi ?? "" }]);
+      } else {
+        setListenSpans(spans);
+      }
+      clearTtsHighlight();
+      setListenSession((s) => s + 1);
+      setListenOpen(true);
+      return true;
+    },
+    [clearTtsHighlight],
+  );
+
+  const startListenFromRef = useRef(startListenFrom);
+  useEffect(() => {
+    startListenFromRef.current = startListenFrom;
+  }, [startListenFrom]);
+
+  // Cleanup live TTS highlight on unmount
+  useEffect(() => {
+    return () => {
+      if (manualTurnSyncTimer.current) clearTimeout(manualTurnSyncTimer.current);
+      clearTtsHighlight();
+    };
+  }, [clearTtsHighlight]);
 
   const scheduleSave = useCallback(() => {
     if (saveTimer.current) clearTimeout(saveTimer.current);
@@ -816,6 +891,15 @@ function Reader() {
                   prefsRef.current.theme === "night",
                 );
               }
+            }
+            // If the user manually turns a page while Listen-Along is active, sync the voice to the new page
+            if (listenOpenRef.current && !ttsNavigatingRef.current) {
+              if (manualTurnSyncTimer.current) clearTimeout(manualTurnSyncTimer.current);
+              manualTurnSyncTimer.current = setTimeout(() => {
+                if (listenOpenRef.current && !ttsNavigatingRef.current) {
+                  startListenFromRef.current(null, true);
+                }
+              }, 160);
             }
           }
           if (isStep) {
@@ -1060,7 +1144,12 @@ function Reader() {
         });
         view.addEventListener("draw-annotation", (e: CustomEvent) => {
           const { draw, annotation } = e.detail;
+          const isTts = ttsCfiRef.current === annotation.value;
           const owner = byCfiRef.current.get(annotation.value)?.[0];
+          if (isTts && !owner) {
+            draw(Overlayer.highlight, { color: "#F5CB2E" });
+            return;
+          }
           const color = owner ? resolveHighlightColor(owner.color, colorOfRef.current(owner.reader_id)) : "#F5CB2E";
           const style = resolveHighlightStyle(owner?.style);
           const fn =
@@ -1074,6 +1163,7 @@ function Reader() {
           draw(fn, { color, width: style === "highlight" ? undefined : 2.5 });
         });
         view.addEventListener("show-annotation", (e: CustomEvent) => {
+          if (e.detail.value === ttsCfiRef.current && !byCfiRef.current.has(e.detail.value)) return;
           annTapAt.current = Date.now();
           setOpenCfi(e.detail.value);
           setChrome(false);
@@ -1931,6 +2021,30 @@ function Reader() {
               <button
                 onClick={() => {
                   haptic("tap");
+                  if (listenOpen) {
+                    clearTtsHighlight();
+                    setListenOpen(false);
+                    return;
+                  }
+                  if (!startListenFrom(null, true)) {
+                    toast("Nothing to read on this page");
+                    return;
+                  }
+                  setChrome(false);
+                  setStudioActive(false);
+                }}
+                className={`grid size-10 shrink-0 place-items-center rounded-full transition-[background-color,transform] duration-150 active:scale-90 ${
+                  listenOpen ? "bg-lemon text-on-lemon" : ""
+                }`}
+                aria-label={listenOpen ? "Close listen player" : "Listen from current page"}
+                title="Listen from current page (Kokoro AI voice)"
+                aria-pressed={listenOpen}
+              >
+                <HeadphonesIcon className="size-4.5" />
+              </button>
+              <button
+                onClick={() => {
+                  haptic("tap");
                   setTocTab("search");
                   setPanel("toc");
                 }}
@@ -2217,6 +2331,18 @@ function Reader() {
           onHighlight={() => createAnnotation({ color: hlColor, style: hlStyle })}
           onEmoji={(emoji) => createAnnotation({ emoji, color: hlColor, style: hlStyle })}
           onNote={() => setComposer(true)}
+          onListen={() => {
+            haptic("tap");
+            const range = selection.range;
+            viewRef.current?.deselect();
+            setSelection(null);
+            if (!startListenFrom(range, true)) {
+              toast("Nothing to read from here");
+              return;
+            }
+            setChrome(false);
+            setStudioActive(false);
+          }}
           onDefine={
             isLookupCandidate(selection.text)
               ? () => {
@@ -2264,6 +2390,63 @@ function Reader() {
         tone={prefs.theme === "night" ? "dark" : "light"}
         onClose={() => setDictTarget(null)}
         onToast={toast}
+      />
+
+      <ListenPlayer
+        open={listenOpen && !chrome && !selection && !studioActive}
+        title={book?.title ?? "Lemon"}
+        subtitle={loc?.chapter}
+        text=""
+        sentencesOverride={listenSentences}
+        sessionKey={listenSession}
+        glassClass={g}
+        fg={theme.fg}
+        muted={theme.muted}
+        onSentenceChange={(idx) => {
+          const view = viewRef.current;
+          const span = listenSpansRef.current[idx];
+          if (!view || !span?.cfi) return;
+          clearTtsHighlight();
+          ttsCfiRef.current = span.cfi;
+          const needsTurn = !onPage(span.cfi, locRef.current?.cfi);
+          if (needsTurn) {
+            ttsNavigatingRef.current = true;
+            void Promise.resolve(view.goTo(span.cfi)).finally(() => {
+              setTimeout(() => {
+                ttsNavigatingRef.current = false;
+                if (ttsCfiRef.current === span.cfi) {
+                  view.addAnnotation({ value: span.cfi }).catch?.(() => {});
+                }
+              }, 220);
+            });
+          } else {
+            view.addAnnotation({ value: span.cfi }).catch?.(() => {});
+          }
+        }}
+        onPlaybackChange={(isPlaying) => {
+          if (!isPlaying) {
+            clearTtsHighlight();
+            scheduleSave();
+          }
+        }}
+        onFinished={() => {
+          clearTtsHighlight();
+          void (async () => {
+            ttsNavigatingRef.current = true;
+            await viewRef.current?.next?.();
+            setTimeout(() => {
+              ttsNavigatingRef.current = false;
+              if (listenOpenRef.current) {
+                startListenFromRef.current(null, true);
+              }
+            }, 420);
+          })();
+        }}
+        onClose={() => {
+          clearTtsHighlight();
+          scheduleSave();
+          setListenOpen(false);
+        }}
       />
 
       <NoteComposer

@@ -9,6 +9,7 @@ import {
   CopyIcon,
   FileTextIcon,
   FocusIcon,
+  HeadphonesIcon,
   LockIcon,
   MessageCircleIcon,
   MessageSquareQuoteIcon,
@@ -56,10 +57,12 @@ import type {
   StickyNote,
 } from "@/lib/types";
 import { extractLookupWord, isLookupCandidate } from "@/lib/dictionary";
+import { htmlToReadableText } from "@/lib/kokoroTts";
 import { BotHead } from "@/components/BotHead";
 import { ConfirmButton } from "@/components/ConfirmButton";
 import { DictionarySheet, type DictionaryTarget } from "@/components/DictionarySheet";
 import { LineFocusOverlay } from "@/components/LineFocusOverlay";
+import { ListenPlayer } from "@/components/ListenPlayer";
 import { DoodleSvg, type StudioTool } from "@/components/DoodleCanvas";
 import { InkToolbar } from "@/components/InkToolbar";
 import { LemonMark } from "@/components/LemonMark";
@@ -117,6 +120,8 @@ function PaperReader({ id, join, noteId }: { id: string; join: boolean; noteId: 
   const [notesFilter, setNotesFilter] = useState<"all" | "highlights" | "stickies">("all");
   const [notesQuery, setNotesQuery] = useState("");
   const [cardFor, setCardFor] = useState<PaperNote | null>(null);
+  const [listenOpen, setListenOpen] = useState(false);
+  const [listenFromText, setListenFromText] = useState<string | null>(null);
   const [zoom, setZoom] = useState(1);
 
   // Highlight preferences (color + style)
@@ -683,6 +688,24 @@ function PaperReader({ id, join, noteId }: { id: string; join: boolean; noteId: 
               )}
             </button>
           )}
+          {paper?.kind === "article" && paper.article_html && (
+            <button
+              onClick={() => {
+                haptic("tap");
+                setStudioActive(false);
+                setListenFromText(null);
+                setListenOpen((v) => !v);
+              }}
+              aria-label={listenOpen ? "Close listen player" : "Listen from here"}
+              title="Listen from current scroll position (Kokoro AI voice)"
+              aria-pressed={listenOpen}
+              className={`grid size-9 shrink-0 place-items-center rounded-full transition-[background-color,transform] duration-150 active:scale-90 ${
+                listenOpen ? "bg-lemon text-on-lemon" : "active:bg-ink/5"
+              }`}
+            >
+              <HeadphonesIcon className="size-4.5" />
+            </button>
+          )}
           <button
             onClick={() => {
               haptic("tick");
@@ -863,6 +886,20 @@ function PaperReader({ id, join, noteId }: { id: string; join: boolean; noteId: 
           onHighlight={() => createNote({ color: hlColor, style: hlStyle })}
           onEmoji={(emoji) => createNote({ emoji, color: hlColor, style: hlStyle })}
           onNote={() => setComposer(true)}
+          onListen={
+            paper?.kind === "article" && paper.article_html
+              ? () => {
+                  haptic("tap");
+                  const full = htmlToReadableText(paper.article_html!);
+                  const idx = selection.quote ? full.indexOf(selection.quote.trim()) : -1;
+                  const sliced = idx >= 0 ? full.slice(idx) : full;
+                  viewerRef.current?.clearSelection();
+                  setSelection(null);
+                  setListenFromText(sliced);
+                  setListenOpen(true);
+                }
+              : undefined
+          }
           onDefine={
             isLookupCandidate(selection.quote)
               ? () => {
@@ -1004,6 +1041,23 @@ function PaperReader({ id, join, noteId }: { id: string; join: boolean; noteId: 
         partner={partner}
         onClose={() => setCardFor(null)}
       />
+
+      {paper?.kind === "article" && paper.article_html && (
+        <ListenPlayer
+          open={listenOpen && !selection && !studioActive}
+          title={paper.title}
+          subtitle={paper.byline ?? paper.source}
+          text={listenFromText ?? htmlToReadableText(paper.article_html)}
+          initialFraction={listenFromText ? 0 : place.fraction}
+          glassClass={glassDense}
+          fg={dark ? "#eee6d3" : "#2E2A1F"}
+          muted={dark ? "#9a917e" : "#7c7464"}
+          onClose={() => {
+            setListenOpen(false);
+            setListenFromText(null);
+          }}
+        />
+      )}
 
       {/* Upgraded Notes & Stickies Drawer */}
       <Sheet

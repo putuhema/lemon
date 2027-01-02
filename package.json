@@ -16,6 +16,7 @@
     "@mozilla/readability": "^0.6.0",
     "@supabase/supabase-js": "^2.118.0",
     "foliate-js": "^1.0.1",
+    "kokoro-js": "^1.2.1",
     "linkedom": "^0.18.15",
     "lucide-react": "^1.66.0",
     "motion": "^14.9.0",

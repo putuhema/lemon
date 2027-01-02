@@ -4,6 +4,7 @@ import { useState } from "react";
 import {
   BookAIcon,
   CopyIcon,
+  HeadphonesIcon,
   HighlighterIcon,
   ImageIcon,
   PenLineIcon,
@@ -73,6 +74,7 @@ export function HighlightActionBar({
   onSticky,
   onCopy,
   onDefine,
+  onListen,
   className = "",
   inlineStyle,
 }: {
@@ -86,6 +88,7 @@ export function HighlightActionBar({
   onSticky: () => void;
   onCopy: () => void;
   onDefine?: () => void;
+  onListen?: () => void;
   className?: string;
   inlineStyle?: React.CSSProperties;
 }) {
@@ -157,11 +160,11 @@ export function HighlightActionBar({
       </div>
 
       {/* Primary actions */}
-      <div className={`mt-1.5 grid gap-1.5 text-xs font-semibold ${onDefine ? "grid-cols-5" : "grid-cols-4"}`}>
+      <div className="mt-1.5 flex flex-wrap gap-1.5 text-xs font-semibold">
         <button
           type="button"
           onClick={onHighlight}
-          className="flex h-10 items-center justify-center gap-1 rounded-full transition-transform duration-150 ease-out active:scale-[0.97]"
+          className="flex h-10 min-w-[68px] flex-1 items-center justify-center gap-1 rounded-full px-2.5 transition-transform duration-150 ease-out active:scale-[0.97]"
           style={{ background: color + "55" }}
         >
           <StyleIcon style={style} className="size-3.5" /> Mark
@@ -169,15 +172,26 @@ export function HighlightActionBar({
         <button
           type="button"
           onClick={onNote}
-          className="flex h-10 items-center justify-center gap-1 rounded-full bg-lemon text-on-lemon transition-[transform,filter] duration-150 ease-out hover:brightness-[0.97] active:scale-[0.97]"
+          className="flex h-10 min-w-[68px] flex-1 items-center justify-center gap-1 rounded-full bg-lemon px-2.5 text-on-lemon transition-[transform,filter] duration-150 ease-out hover:brightness-[0.97] active:scale-[0.97]"
         >
           <PenLineIcon className="size-3.5" /> Note
         </button>
+        {onListen && (
+          <button
+            type="button"
+            onClick={onListen}
+            className="flex h-10 min-w-[68px] flex-1 items-center justify-center gap-1 rounded-full px-2.5 transition-transform duration-150 ease-out active:scale-[0.97]"
+            style={{ background: "rgba(139, 181, 101, 0.28)" }}
+            title="Start listening from here"
+          >
+            <HeadphonesIcon className="size-3.5" /> Listen
+          </button>
+        )}
         {onDefine && (
           <button
             type="button"
             onClick={onDefine}
-            className="flex h-10 items-center justify-center gap-1 rounded-full transition-transform duration-150 ease-out active:scale-[0.97]"
+            className="flex h-10 min-w-[68px] flex-1 items-center justify-center gap-1 rounded-full px-2.5 transition-transform duration-150 ease-out active:scale-[0.97]"
             style={{ background: "rgba(124, 184, 240, 0.28)" }}
           >
             <BookAIcon className="size-3.5" /> Define
@@ -186,7 +200,7 @@ export function HighlightActionBar({
         <button
           type="button"
           onClick={onSticky}
-          className="flex h-10 items-center justify-center gap-1 rounded-full transition-transform duration-150 ease-out active:scale-[0.97]"
+          className="flex h-10 min-w-[68px] flex-1 items-center justify-center gap-1 rounded-full px-2.5 transition-transform duration-150 ease-out active:scale-[0.97]"
           style={{ background: "rgba(245, 203, 46, 0.25)" }}
         >
           <StickyNoteIcon className="size-3.5" /> Sticky
@@ -194,7 +208,7 @@ export function HighlightActionBar({
         <button
           type="button"
           onClick={onCopy}
-          className="flex h-10 items-center justify-center gap-1 rounded-full transition-transform duration-150 ease-out active:scale-[0.97]"
+          className="flex h-10 min-w-[68px] flex-1 items-center justify-center gap-1 rounded-full px-2.5 transition-transform duration-150 ease-out active:scale-[0.97]"
           style={{ background: "rgba(127,127,127,.14)" }}
         >
           <CopyIcon className="size-3.5" /> Copy
